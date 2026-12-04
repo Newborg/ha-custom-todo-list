@@ -17,7 +17,8 @@
  *      update_item accepts due_date: null and description: null to clear them
  */
 
-const CARD_VERSION = "0.1.0";
+const CARD_VERSION = "0.1.1";
+const FEATURE_MOVE = 8; // TodoListEntityFeature.MOVE_TODO_ITEM
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/gu;
 
 const parseTags = (text) => {
@@ -32,6 +33,20 @@ const buildDescription = (tags, notes) => {
   const out = [tagLine, (notes || "").trim()].filter(Boolean).join("\n");
   return out || null;
 };
+// Due values arrive as "YYYY-MM-DD" or as an ISO datetime ("YYYY-MM-DDTHH:MM:SS+01:00").
+const dueDate = (due) => (due ? String(due).slice(0, 10) : "");
+const dueHasTime = (due) => !!due && String(due).length > 10;
+// Service data for a due date picked in the editor. Keeps the time of day if the item had one.
+const dueField = (oldDue, newDate) => {
+  if (!newDate) return { due_date: null };
+  if (dueHasTime(oldDue)) return { due_datetime: newDate + String(oldDue).slice(10) };
+  return { due_date: newDate };
+};
+const localToday = () => {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -42,6 +57,8 @@ class SharedTodoCard extends HTMLElement {
     this._items = [];
     this._reorder = false;
     this._menuOpen = false;
+    this._confirmClear = false;
+    this._lastCanMove = null;
     this._filter = null;
     this._showCompleted = false;
     this._addPos = null; // "top" | "bottom" | null
@@ -73,6 +90,12 @@ class SharedTodoCard extends HTMLElement {
     this._hass = hass;
     if (!this._built) this._build();
     if (!this._unsub) this._subscribe();
+    // The entity state (and its supported_features) may arrive after the first render.
+    const canMove = this._canMove();
+    if (canMove !== this._lastCanMove) {
+      this._lastCanMove = canMove;
+      this._renderAll();
+    }
   }
 
   connectedCallback() {
@@ -141,6 +164,11 @@ class SharedTodoCard extends HTMLElement {
   _completedItems() {
     return this._items.filter((i) => i.status === "completed");
   }
+  // Reorder and add-to-top need todo/item/move, which only entities with MOVE_TODO_ITEM support.
+  _canMove() {
+    const features = this._hass?.states[this._config?.entity]?.attributes?.supported_features || 0;
+    return (features & FEATURE_MOVE) !== 0;
+  }
   _matchesFilter(item) {
     return !this._filter || parseTags(item.description).includes(this._filter);
   }
@@ -162,7 +190,7 @@ class SharedTodoCard extends HTMLElement {
     const desc = buildDescription(tags, "");
     if (desc) data.description = desc;
 
-    const waitForUid = position === "top" ? this._waitForNew(summary) : null;
+    const waitForUid = position === "top" && this._canMove() ? this._waitForNew(summary) : null;
     await this._call("add_item", data);
     if (waitForUid) {
       const uid = await waitForUid;
@@ -203,6 +231,7 @@ class SharedTodoCard extends HTMLElement {
 
   // Moves within the visible active list; positions are resolved against the full list.
   _moveStep(uid, dir) {
+    if (!this._canMove()) return;
     const visible = this._activeItems().filter((i) => this._matchesFilter(i));
     const idx = visible.findIndex((i) => i.uid === uid);
     if (idx < 0) return;
@@ -236,8 +265,10 @@ class SharedTodoCard extends HTMLElement {
     const notes = root.querySelector("#ed-notes").value;
     const due = root.querySelector("#ed-due").value;
     if (!summary) return this._toast("The item needs a name");
-    const data = { item: item.uid, description: buildDescription(tags, notes), due_date: due || null };
+    const data = { item: item.uid, description: buildDescription(tags, notes) };
     if (summary !== item.summary) data.rename = summary;
+    // Only touch the due field when the date changed, so a due time set elsewhere survives a save.
+    if (due !== dueDate(item.due)) Object.assign(data, dueField(item.due, due));
     await this._call("update_item", data);
     this._closeEditor();
   }
@@ -254,7 +285,10 @@ class SharedTodoCard extends HTMLElement {
     if (!item || !target) return;
     const data = { item: item.summary };
     if (item.description) data.description = item.description;
-    if (item.due) data.due_date = String(item.due).slice(0, 10);
+    if (item.due) {
+      if (dueHasTime(item.due)) data.due_datetime = String(item.due);
+      else data.due_date = dueDate(item.due);
+    }
     try {
       await this._hass.callService("todo", "add_item", data, { entity_id: target });
       await this._hass.callService("todo", "remove_item", { item: item.uid }, { entity_id: this._config.entity });
@@ -303,6 +337,7 @@ class SharedTodoCard extends HTMLElement {
     const $ = (id) => this.shadowRoot.getElementById(id);
     $("menu-btn").addEventListener("click", () => {
       this._menuOpen = !this._menuOpen;
+      this._confirmClear = false;
       this._renderAll();
     });
     $("m-reorder").addEventListener("click", () => {
@@ -314,10 +349,22 @@ class SharedTodoCard extends HTMLElement {
       this._reorder = false;
       this._renderAll();
     });
+    // Two taps: the list is shared and the deletion cannot be undone.
     $("m-clear").addEventListener("click", () => {
+      if (!this._completedItems().length) {
+        this._menuOpen = false;
+        this._renderAll();
+        return;
+      }
+      if (!this._confirmClear) {
+        this._confirmClear = true;
+        this._renderAll();
+        return;
+      }
+      this._confirmClear = false;
       this._menuOpen = false;
       this._renderAll();
-      if (this._completedItems().length) this._call("remove_completed_items", {});
+      this._call("remove_completed_items", {});
     });
     $("add-top").addEventListener("click", () => this._openAdd("top"));
     $("add-bottom").addEventListener("click", () => this._openAdd("bottom"));
@@ -373,12 +420,22 @@ class SharedTodoCard extends HTMLElement {
     const $ = (id) => this.shadowRoot.getElementById(id);
     const title = this._config.title ?? this._hass?.states[this._config.entity]?.attributes.friendly_name ?? this._config.entity;
     this.shadowRoot.querySelector(".title").textContent = title;
+    const canMove = this._canMove();
+    if (!canMove) this._reorder = false;
     $("menu").hidden = !this._menuOpen;
+    $("m-reorder").hidden = !canMove;
     $("m-reorder").textContent = this._reorder ? "Stop reordering" : "Reorder items";
+    const nDone = this._completedItems().length;
+    $("m-clear").textContent = this._confirmClear
+      ? `Tap again to delete ${nDone} completed`
+      : "Clear completed";
+    $("m-clear").classList.toggle("danger", this._confirmClear);
     $("reorder-banner").hidden = !this._reorder;
     $("add-bar").hidden = !!this._addPos || this._reorder;
+    $("add-top").hidden = !canMove;
+    $("add-bottom").textContent = canMove ? "+ Add to bottom" : "+ Add item";
     $("add-form").hidden = !this._addPos;
-    $("add-submit").textContent = this._addPos === "top" ? "Add to top" : "Add to bottom";
+    $("add-submit").textContent = !canMove ? "Add" : this._addPos === "top" ? "Add to top" : "Add to bottom";
     this._renderList();
   }
 
@@ -415,9 +472,9 @@ class SharedTodoCard extends HTMLElement {
   _rowHtml(item, idx, count, done = false) {
     const tags = parseTags(item.description);
     const notes = stripTags(item.description);
-    const due = item.due ? String(item.due).slice(0, 10) : "";
-    const overdue = due && !done && due < new Date().toISOString().slice(0, 10);
-    const reorder = this._reorder && !done;
+    const due = dueDate(item.due);
+    const overdue = due && !done && due < localToday();
+    const reorder = this._reorder && this._canMove() && !done;
     return `
       <li class="row ${done ? "is-done" : ""}" data-uid="${esc(item.uid)}">
         <button class="check" data-action="toggle" aria-label="${done ? "Mark as not done" : "Mark as done"}">${done ? "✓" : ""}</button>
@@ -445,7 +502,7 @@ class SharedTodoCard extends HTMLElement {
       <div class="panel">
         <label>Name<input id="ed-summary" type="text" value="${esc(item.summary)}" /></label>
         <label>Labels<input id="ed-tags" type="text" value="${esc(parseTags(item.description).join(" "))}" placeholder="groceries urgent" /></label>
-        <label>Due date<input id="ed-due" type="date" value="${esc(item.due ? String(item.due).slice(0, 10) : "")}" /></label>
+        <label>Due date${dueHasTime(item.due) ? ` (time ${esc(String(item.due).slice(11, 16))} is kept)` : ""}<input id="ed-due" type="date" value="${esc(dueDate(item.due))}" /></label>
         <label>Notes<textarea id="ed-notes" rows="2">${esc(stripTags(item.description))}</textarea></label>
         ${lists.length ? `<label>Move to list<select id="ed-move"><option value="">—</option>${lists
           .map((e) => `<option value="${esc(e)}">${esc(this._hass.states[e]?.attributes.friendly_name || e)}</option>`)

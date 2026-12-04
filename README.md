@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **draft v0.1.0**. It has only been smoke-tested with jsdom and a mocked `hass`, never against a real HA instance.
+Status: **draft v0.1.1**. It has only been smoke-tested with jsdom and a mocked `hass`, never against a real HA instance.
 
 ## Requirements
 
@@ -57,6 +57,10 @@ lists:                                 # optional, enables "Move to list"
 - **Reorder:** ▲/▼ buttons that only appear in reorder mode (⋮ > Reorder items). No drag-and-drop, so nothing can be moved by accident.
 - **Keyboard:** the textbox is hidden until "+ Add to top" or "+ Add to bottom" is tapped, then stays open for adding several items. Tapping an item opens the editor; tapping the checkbox toggles it.
 - **Filter:** label chips above the list. "All" clears the filter. Moving up or down works within the filtered view.
+- **Due times:** the editor only has a date field. Saving sends the due field only when the date changed, and a due time set elsewhere (native card, automation) is kept.
+- **Clear completed:** needs two taps ("Tap again to delete N completed"), because the list is shared and the deletion cannot be undone.
+- **Feature check:** reorder and add-to-top are hidden when the entity lacks MOVE_TODO_ITEM (8); the add button then reads "+ Add item".
+- **Overdue:** compared against the local date of the device, not UTC.
 
 ## Known limitations / open items
 
@@ -68,12 +72,19 @@ lists:                                 # optional, enables "Move to list"
 6. No visual config editor (`getConfigForm`) yet. Configure the card in YAML.
 7. Optional: a repo layout that the HA Marketplace (formerly HACS, built in since 2026.11) can install from. Check the current Marketplace docs before adding `hacs.json` or similar.
 
+## Changelog
+
+- 0.1.1: keep due time on edit and move-to-list; two-tap Clear completed; hide reorder/add-to-top without MOVE support; overdue uses local date.
+- 0.1.0: first draft.
+
 ## Test checklist (real HA, phone + desktop)
 
 - [ ] Add to top and add to bottom, both with and without `#tags`
 - [ ] A second HA user sees changes live
 - [ ] Reorder mode on and off; ▲/▼ at the list edges, and while filtered
 - [ ] Edit: rename, labels, due date set and cleared, notes, delete
+- [ ] Edit an item whose due has a time (set in the native card): time survives a save, and survives a date change
+- [ ] Clear completed asks for a second tap
 - [ ] Move to another list
 - [ ] Completed section, and Clear completed
 - [ ] Dark and light theme, Companion app on Android and iOS
