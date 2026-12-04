@@ -1,11 +1,12 @@
 /*
  * Shared To-do Card for Home Assistant
- * v0.2.0 - built on the native Local To-do integration (todo.* entities).
+ * v0.2.1 - built on the native Local To-do integration (todo.* entities).
  *
- * Layout follows design "Option D":
+ * Layout follows design "Option D", with adding as "Option E1":
  *  - Header: title, + (add) and ⋮ (Reorder items). The add panel only opens on +.
- *  - Add panel: text field, existing labels as toggle chips, "#" suggestions,
- *    Add to top / Add to bottom. Stays open for several items.
+ *  - Add panel: floats over the list (the card keeps its size). Text field, existing
+ *    labels as toggle chips, "#" suggestions, Add to top / Add to bottom. Stays open
+ *    for several items; ✕, Escape or a tap outside closes it.
  *  - Reorder mode: drag rows by the handle (arrow keys on the handle also work).
  *  - Completed section: collapsed by default, its own ⋮ with Clear completed (two taps).
  *  - Edit dialog: full screen on phones, centred on larger screens (<dialog>, top layer).
@@ -19,7 +20,7 @@
  *      update_item accepts due_date: null and description: null to clear them
  */
 
-const CARD_VERSION = "0.2.0";
+const CARD_VERSION = "0.2.1";
 const FEATURE_MOVE = 8; // TodoListEntityFeature.MOVE_TODO_ITEM
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/gu;
 const TAG_AT_CARET_RE = /(^|\s)#([\p{L}\p{N}_-]*)$/u;
@@ -338,8 +339,7 @@ class SharedTodoCard extends HTMLElement {
           <div class="menu" id="menu" role="menu" hidden>
             <button role="menuitem" id="m-reorder">${icon("sort")}<span>Reorder items</span></button>
           </div>
-        </div>
-        <form class="add" id="add" hidden autocomplete="off">
+          <form class="add" id="add" hidden autocomplete="off" aria-label="Add item">
           <div class="field-wrap">
             <input id="add-input" type="text" enterkeyhint="done" aria-label="New item" placeholder="Item, e.g. milk" />
             <div class="suggest" id="suggest" role="listbox" hidden></div>
@@ -349,7 +349,8 @@ class SharedTodoCard extends HTMLElement {
             <button type="button" class="outline" id="add-top">${icon("top", 18)}<span>Add to top</span></button>
             <button type="submit" class="filled" id="add-bottom">${icon("bottom", 18)}<span id="add-bottom-label">Add to bottom</span></button>
           </div>
-        </form>
+          </form>
+        </div>
         <div class="chips" id="chips"></div>
         <div class="error" id="error" hidden></div>
         <ul class="list" id="active"></ul>
@@ -494,8 +495,18 @@ class SharedTodoCard extends HTMLElement {
     this._renderMenus();
   }
   _closeMenusOnOutsideClick(ev) {
-    if (!this._menu) return;
     const path = ev.composedPath();
+    // The add panel floats over the list; a tap anywhere else closes it.
+    if (this._adding && !path.includes(this.$("add")) && !path.includes(this.$("add-btn"))) {
+      this._closeAdd();
+      // Inside the card, the closing tap does nothing else (no accidental tick or edit).
+      if (path.includes(this)) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+      return;
+    }
+    if (!this._menu) return;
     const keep = this._menu === "main" ? ["menu", "menu-btn"] : ["done-menu", "done-menu-btn"];
     if (!keep.some((id) => path.includes(this.$(id)))) this._closeMenus();
   }
@@ -962,8 +973,10 @@ class SharedTodoCard extends HTMLElement {
       .menu button:hover { background: var(--stc-hover); }
       .menu button.danger, .menu button.danger svg { color: var(--error-color, #db4437); }
 
-      /* Add panel */
-      .add { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 12px; border-bottom: 1px solid var(--stc-divider); margin-bottom: 8px; }
+      /* Add panel: floats over the list under the header, so the card keeps its size */
+      .add { position: absolute; top: 100%; left: 8px; right: 8px; z-index: 5; display: flex; flex-direction: column; gap: 10px;
+        padding: 14px; background: var(--stc-surface); border: 1px solid var(--stc-divider); border-radius: 12px;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28); }
       .field-wrap { position: relative; }
       input, textarea, select { font: inherit; font-size: var(--stc-fs-l); color: var(--stc-text); background: transparent;
         border: 1px solid var(--stc-divider); border-radius: var(--stc-radius-md); box-sizing: border-box; width: 100%; }

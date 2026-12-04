@@ -2,9 +2,9 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.2.0**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has not yet.
+Status: **v0.2.1**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 only changes how the add panel is shown.
 
-Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder.
+Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel).
 
 ## Requirements
 
@@ -58,6 +58,7 @@ lists:                                 # optional, enables "Move to list"
 
 - **Look:** follows HA's own To-do card and uses only HA theme variables (with HA's defaults as fallbacks), so themes such as Mushroom Shadow apply. Chips use HA's 8 px corners.
 - **Header:** title, + and ⋮. The add panel is hidden until + is tapped, which saves the height of an always-visible field.
+- **Add panel:** floats over the list under the header, like the ⋮ menu, so the card never changes size. ✕, Escape or a tap outside closes it. A tap inside the card that closes the panel does nothing else, so it can't tick or open an item by accident.
 - **Adding:** a field, the list's labels as toggle chips, and Add to top / Add to bottom. Enter adds to the bottom. The panel, its focus and the picked labels stay while adding several items; ✕ closes it and clears the picks. Tapping a chip or button does not take focus from the field, so the phone keyboard stays open.
 - **Labels:** stored as `#tag` tokens on the first line of the description, with notes after them. Tags are lowercased and may use Danish letters. Outside this card (the native card, Companion widget, voice) they show as plain text. Typing `#chr` suggests matching labels (with item counts) or "Create label #chr". "+ New" in the chips row starts a `#` in the field.
 - **Quick add:** `milk #groceries` still works: summary `milk`, description `#groceries`.
@@ -80,6 +81,7 @@ lists:                                 # optional, enables "Move to list"
 
 ## Changelog
 
+- 0.2.1: add panel floats over the list instead of pushing the card taller; tap outside closes it.
 - 0.2.0: Option D layout: + in the header, label chips and # suggestions when adding, drag to reorder, completed section menu, HA-sized edit dialog, HA theme variables throughout.
 - 0.1.1: keep due time on edit and move-to-list; two-tap Clear completed; hide reorder/add-to-top without MOVE support; overdue uses local date.
 - 0.1.0: first draft.
@@ -87,6 +89,7 @@ lists:                                 # optional, enables "Move to list"
 ## Test checklist (real HA, phone + desktop)
 
 - [ ] + opens the add panel and the keyboard; nothing else opens the keyboard
+- [ ] Add panel floats over the list (card keeps its size), also on a short list in a Sections view; tap outside closes it without ticking anything
 - [ ] Add to top and add to bottom, with picked chips, typed `#tags` and `#` suggestions
 - [x] Keyboard stays open while tapping chips and add buttons (one phone so far; other platform not yet)
 - [ ] A second HA user sees changes live
