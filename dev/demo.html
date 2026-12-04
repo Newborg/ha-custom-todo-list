@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared To-do Card – local demo</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+<!--
+  Local demo with a mocked `hass` object. Open this file in a browser to try the card
+  without Home Assistant. Not used by HA; nothing here is installed.
+  ?dark=1 switches to HA's dark colours, ?mushroom=1 applies the Mushroom Shadow theme values.
+-->
+<style>
+  html {
+    font-family: Roboto, Noto, sans-serif; font-size: 14px;
+    --primary-color: #009ac7; --primary-background-color: #fafafa; --card-background-color: #ffffff;
+    --primary-text-color: #141414; --secondary-text-color: #5e5e5e; --divider-color: rgba(0, 0, 0, 0.12);
+    --error-color: #db4437; --warning-color: #ffa600; --text-primary-color: #ffffff;
+  }
+  html.dark {
+    --primary-background-color: #111111; --card-background-color: #1c1c1c;
+    --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --divider-color: rgba(225, 225, 225, 0.12);
+  }
+  html.mushroom { --ha-card-box-shadow: 0px 2px 4px 0px rgba(0, 0, 0, 0.16); --ha-card-border-width: 0; }
+  body { margin: 0; background: var(--primary-background-color); color: var(--primary-text-color); }
+  main { max-width: 420px; margin: 0 auto; padding: 16px 8px; display: flex; flex-direction: column; gap: 8px; }
+  #log { font: 12px/1.4 monospace; color: var(--secondary-text-color); white-space: pre-wrap; }
+</style>
+<script>
+  // Minimal stand-in for HA's <ha-card>, with the same base styles.
+  customElements.define("ha-card", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>:host{display:block;background:var(--ha-card-background,var(--card-background-color,#fff));
+        border-radius:var(--ha-card-border-radius,12px);border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--divider-color,#e0e0e0));
+        box-shadow:var(--ha-card-box-shadow,none);color:var(--primary-text-color)}</style><slot></slot>`;
+    }
+  });
+  const q = new URLSearchParams(location.search);
+  if (q.get("dark")) document.documentElement.classList.add("dark");
+  if (q.get("mushroom")) document.documentElement.classList.add("mushroom");
+</script>
+<script type="module" src="../shared-todo-card.js"></script>
+</head>
+<body>
+<main>
+  <div id="slot"></div>
+  <div id="log"></div>
+</main>
+<script type="module">
+  const log = (...a) => {
+    document.getElementById("log").textContent = a.join(" ") + "\n" + document.getElementById("log").textContent;
+  };
+  let n = 0;
+  const uid = () => "u" + ++n;
+  const lists = {
+    "todo.shared": [
+      { uid: uid(), summary: "Milk", status: "needs_action", description: "#groceries" },
+      { uid: uid(), summary: "Rye bread", status: "needs_action", description: "#groceries" },
+      { uid: uid(), summary: "Pay electricity bill", status: "needs_action", description: "#home\nPay in the bank app", due: "2026-12-03" },
+      { uid: uid(), summary: "Book dentist", status: "needs_action", due: "2026-12-10T14:30:00+01:00" },
+      { uid: uid(), summary: "Gift for grandma", status: "needs_action", description: "#christmas\nIdeas in the shared note" },
+      { uid: uid(), summary: "Return library books", status: "needs_action" },
+      { uid: uid(), summary: "Buy candles", status: "completed", description: "#christmas" },
+      { uid: uid(), summary: "Coffee filters", status: "completed", description: "#groceries" },
+    ],
+    "todo.groceries": [],
+  };
+  const subs = {};
+  const push = (e) => setTimeout(() => (subs[e] || []).forEach((cb) => cb({ items: lists[e].map((i) => ({ ...i })) })), 120);
+  const hass = {
+    locale: { language: "en-GB" },
+    states: {
+      "todo.shared": { attributes: { friendly_name: "Shared list", supported_features: 15 } },
+      "todo.groceries": { attributes: { friendly_name: "Groceries", supported_features: 15 } },
+    },
+    connection: {
+      async subscribeMessage(cb, msg) {
+        (subs[msg.entity_id] ||= []).push(cb);
+        push(msg.entity_id);
+        return () => (subs[msg.entity_id] = subs[msg.entity_id].filter((x) => x !== cb));
+      },
+    },
+    async callWS(msg) {
+      log("WS", JSON.stringify(msg));
+      const l = lists[msg.entity_id];
+      const i = l.findIndex((x) => x.uid === msg.uid);
+      const [it] = l.splice(i, 1);
+      const at = msg.previous_uid ? l.findIndex((x) => x.uid === msg.previous_uid) + 1 : 0;
+      l.splice(at, 0, it);
+      push(msg.entity_id);
+    },
+    async callService(domain, service, data, target) {
+      log("SERVICE", service, JSON.stringify(data), target.entity_id);
+      const e = target.entity_id;
+      const l = lists[e];
+      if (service === "add_item") {
+        const it = { uid: uid(), summary: data.item, status: "needs_action" };
+        if (data.description) it.description = data.description;
+        if (data.due_date) it.due = data.due_date;
+        if (data.due_datetime) it.due = data.due_datetime;
+        l.push(it);
+      } else if (service === "update_item") {
+        const it = l.find((x) => x.uid === data.item);
+        if (data.rename) it.summary = data.rename;
+        if (data.status) it.status = data.status;
+        if ("description" in data) data.description ? (it.description = data.description) : delete it.description;
+        if ("due_date" in data) data.due_date ? (it.due = data.due_date) : delete it.due;
+        if ("due_datetime" in data) it.due = data.due_datetime;
+      } else if (service === "remove_item") {
+        lists[e] = l.filter((x) => x.uid !== data.item);
+      } else if (service === "remove_completed_items") {
+        lists[e] = l.filter((x) => x.status !== "completed");
+      }
+      push(e);
+    },
+  };
+  await customElements.whenDefined("shared-todo-card");
+  const card = document.createElement("shared-todo-card");
+  card.setConfig({ entity: "todo.shared", lists: ["todo.shared", "todo.groceries"] });
+  document.getElementById("slot").appendChild(card);
+  card.hass = hass;
+  window.card = card;
+  window.lists = lists;
+  document.addEventListener("hass-notification", (ev) => log("TOAST", ev.detail.message));
+</script>
+</body>
+</html>
