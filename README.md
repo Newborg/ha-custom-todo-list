@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.2.2**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) has too; v0.2.2 has not yet.
+Status: **v0.2.2**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too.
 
 Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel).
 
@@ -102,8 +102,8 @@ Card settings, set in YAML or a visual editor:
 - [ ] Tap outside the add panel closes it without ticking anything
 - [ ] Add to top and add to bottom, with picked chips, typed `#tags` and `#` suggestions
 - [x] Keyboard stays open while typing and tapping chips (one phone so far; other platform not yet)
-- [ ] Panel closes after adding (Add to top, Add to bottom, Enter)
-- [ ] Type, hide the keyboard, tap a label: keyboard stays hidden (Android)
+- [x] Panel closes after adding (Add to top, Add to bottom, Enter)
+- [x] Type, hide the keyboard, tap a label: keyboard stays hidden (checked on a phone)
 - [ ] A second HA user sees changes live
 - [x] Reorder: drag on the phone
 - [ ] Reorder at the list edges and while filtered; normal scrolling still works
