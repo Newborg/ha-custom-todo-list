@@ -1,12 +1,12 @@
 /*
  * Shared To-do Card for Home Assistant
- * v0.2.1 - built on the native Local To-do integration (todo.* entities).
+ * v0.2.2 - built on the native Local To-do integration (todo.* entities).
  *
  * Layout follows design "Option D", with adding as "Option E1":
  *  - Header: title, + (add) and ⋮ (Reorder items). The add panel only opens on +.
  *  - Add panel: floats over the list (the card keeps its size). Text field, existing
- *    labels as toggle chips, "#" suggestions, Add to top / Add to bottom. Stays open
- *    for several items; ✕, Escape or a tap outside closes it.
+ *    labels as toggle chips, "#" suggestions, Add to top / Add to bottom. Closes once
+ *    the item is added; ✕, Escape or a tap outside also close it.
  *  - Reorder mode: drag rows by the handle (arrow keys on the handle also work).
  *  - Completed section: collapsed by default, its own ⋮ with Clear completed (two taps).
  *  - Edit dialog: full screen on phones, centred on larger screens (<dialog>, top layer).
@@ -20,7 +20,7 @@
  *      update_item accepts due_date: null and description: null to clear them
  */
 
-const CARD_VERSION = "0.2.1";
+const CARD_VERSION = "0.2.2";
 const FEATURE_MOVE = 8; // TodoListEntityFeature.MOVE_TODO_ITEM
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/gu;
 const TAG_AT_CARET_RE = /(^|\s)#([\p{L}\p{N}_-]*)$/u;
@@ -99,6 +99,8 @@ class SharedTodoCard extends HTMLElement {
     this._error = null;
     this._lastCanMove = null;
     this._onDocClick = (ev) => this._closeMenusOnOutsideClick(ev);
+    this._onViewport = () => this._checkKeyboardHidden();
+    this._vvMin = null;
   }
 
   // ---------- Lovelace API ----------
@@ -131,12 +133,33 @@ class SharedTodoCard extends HTMLElement {
 
   connectedCallback() {
     document.addEventListener("click", this._onDocClick, true);
+    window.visualViewport?.addEventListener("resize", this._onViewport);
     if (this._hass && !this._unsub) this._subscribe();
   }
 
   disconnectedCallback() {
     document.removeEventListener("click", this._onDocClick, true);
+    window.visualViewport?.removeEventListener("resize", this._onViewport);
     this._unsubscribe();
+  }
+
+  // On Android, hiding the keyboard (back gesture or hide button) leaves the field
+  // focused, so the next tap on a chip would show the keyboard again. While the field
+  // has focus, track the smallest visible height (keyboard open); if the visible area
+  // grows back clearly, the keyboard was hidden: let go of the focus.
+  _checkKeyboardHidden() {
+    const vv = window.visualViewport;
+    const input = this._built ? this.$("add-input") : null;
+    if (!vv || !input || this.shadowRoot.activeElement !== input) {
+      this._vvMin = null;
+      return;
+    }
+    if (this._vvMin === null || vv.height < this._vvMin) {
+      this._vvMin = vv.height;
+    } else if (vv.height - this._vvMin > 120) {
+      this._vvMin = null;
+      input.blur();
+    }
   }
 
   getCardSize() {
@@ -413,8 +436,10 @@ class SharedTodoCard extends HTMLElement {
       }
     });
     input.addEventListener("blur", () => setTimeout(() => ($("suggest").hidden = true), 150));
+    // Height before the keyboard opens; the resize that opens it then lowers _vvMin.
+    input.addEventListener("focus", () => (this._vvMin = window.visualViewport?.height ?? null));
     // Tapping chips, suggestions and the add buttons must not take focus from the
-    // field, or the phone keyboard closes between items.
+    // field, or the phone keyboard closes and reopens while typing.
     for (const id of ["pick", "suggest", "add-top", "add-bottom"]) {
       for (const type of ["pointerdown", "mousedown"]) {
         $(id).addEventListener(type, (ev) => {
@@ -556,8 +581,8 @@ class SharedTodoCard extends HTMLElement {
     input.value = "";
     this.$("suggest").hidden = true;
     this._addItem(summary, tags, position);
-    // Keep the panel and the picked labels for the next item; the field keeps focus.
-    input.focus();
+    // One item per opening: close the panel (and the keyboard) once it is added.
+    this._closeAdd();
   }
 
   // The "#word" being typed at the caret, if any.

@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.2.1**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 only changes how the add panel is shown.
+Status: **v0.2.2**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) has too; v0.2.2 has not yet.
 
 Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel).
 
@@ -59,7 +59,8 @@ lists:                                 # optional, enables "Move to list"
 - **Look:** follows HA's own To-do card and uses only HA theme variables (with HA's defaults as fallbacks), so themes such as Mushroom Shadow apply. Chips use HA's 8 px corners.
 - **Header:** title, + and ⋮. The add panel is hidden until + is tapped, which saves the height of an always-visible field.
 - **Add panel:** floats over the list under the header, like the ⋮ menu, so the card never changes size. ✕, Escape or a tap outside closes it. A tap inside the card that closes the panel does nothing else, so it can't tick or open an item by accident.
-- **Adding:** a field, the list's labels as toggle chips, and Add to top / Add to bottom. Enter adds to the bottom. The panel, its focus and the picked labels stay while adding several items; ✕ closes it and clears the picks. Tapping a chip or button does not take focus from the field, so the phone keyboard stays open.
+- **Adding:** a field, the list's labels as toggle chips, and Add to top / Add to bottom. Enter adds to the bottom. One item per opening: the panel closes (and the keyboard with it) once the item is added. While typing, tapping a chip or button does not take focus from the field, so the keyboard does not flicker.
+- **Hidden keyboard:** on Android, hiding the keyboard keeps the field focused, so the next tap on a chip would bring the keyboard back. The card watches the visible screen height while the field has focus; when it grows back by more than 120 px, the keyboard was hidden and the field lets go of focus. Tapping the field or "+ New" opens the keyboard again on purpose.
 - **Labels:** stored as `#tag` tokens on the first line of the description, with notes after them. Tags are lowercased and may use Danish letters. Outside this card (the native card, Companion widget, voice) they show as plain text. Typing `#chr` suggests matching labels (with item counts) or "Create label #chr". "+ New" in the chips row starts a `#` in the field.
 - **Quick add:** `milk #groceries` still works: summary `milk`, description `#groceries`.
 - **Reorder:** ⋮ › Reorder items. Rows get a drag handle; only the handle drags (`touch-action: none`), so scrolling elsewhere stays normal. Arrow keys on a focused handle move one step. The new order is shown at once and then sent with `todo/item/move`. With a label filter on, moves happen within the filtered view.
@@ -79,8 +80,16 @@ lists:                                 # optional, enables "Move to list"
 6. No visual config editor (`getConfigForm`) yet. Configure the card in YAML.
 7. Optional: a repo layout that the HA Marketplace (formerly HACS, built in since 2026.11) can install from. Check the current Marketplace docs before adding `hacs.json` or similar.
 
+## Later (ideas, not planned yet)
+
+Card settings, set in YAML or a visual editor:
+- Keep the new item panel open to quickly add several items (the 0.2.1 behaviour)
+- Show list name (show or hide the title)
+- Visual config editor (`getConfigForm`) for these settings and the existing ones
+
 ## Changelog
 
+- 0.2.2: add panel closes after adding one item; hiding the keyboard releases the field, so tapping a label no longer reopens the keyboard.
 - 0.2.1: add panel floats over the list instead of pushing the card taller; tap outside closes it.
 - 0.2.0: Option D layout: + in the header, label chips and # suggestions when adding, drag to reorder, completed section menu, HA-sized edit dialog, HA theme variables throughout.
 - 0.1.1: keep due time on edit and move-to-list; two-tap Clear completed; hide reorder/add-to-top without MOVE support; overdue uses local date.
@@ -92,7 +101,9 @@ lists:                                 # optional, enables "Move to list"
 - [x] Add panel floats over the list (card keeps its size), also on a short list in a Sections view (checked on a phone)
 - [ ] Tap outside the add panel closes it without ticking anything
 - [ ] Add to top and add to bottom, with picked chips, typed `#tags` and `#` suggestions
-- [x] Keyboard stays open while tapping chips and add buttons (one phone so far; other platform not yet)
+- [x] Keyboard stays open while typing and tapping chips (one phone so far; other platform not yet)
+- [ ] Panel closes after adding (Add to top, Add to bottom, Enter)
+- [ ] Type, hide the keyboard, tap a label: keyboard stays hidden (Android)
 - [ ] A second HA user sees changes live
 - [x] Reorder: drag on the phone
 - [ ] Reorder at the list edges and while filtered; normal scrolling still works
