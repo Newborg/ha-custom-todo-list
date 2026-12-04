@@ -88,11 +88,12 @@ lists:                                 # optional, enables "Move to list"
 
 - [ ] + opens the add panel and the keyboard; nothing else opens the keyboard
 - [ ] Add to top and add to bottom, with picked chips, typed `#tags` and `#` suggestions
-- [ ] Keyboard stays open while tapping chips and add buttons (Android and iOS)
+- [x] Keyboard stays open while tapping chips and add buttons (one phone so far; other platform not yet)
 - [ ] A second HA user sees changes live
-- [ ] Reorder: drag on the phone, at the list edges, while filtered; normal scrolling still works
+- [x] Reorder: drag on the phone
+- [ ] Reorder at the list edges and while filtered; normal scrolling still works
 - [ ] Edit: rename, labels (pick and new), due date set and cleared, notes, delete
-- [ ] Edit an item whose due has a time: time survives a save and a date change
+- [x] Edit an item whose due has a time: time survives a save and a date change
 - [ ] Edit dialog is full screen on the phone and centred on desktop
 - [ ] Move to another list
 - [ ] Completed section, its ⋮, and two-tap Clear completed
