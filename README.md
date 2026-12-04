@@ -89,7 +89,8 @@ lists:                                 # optional, enables "Move to list"
 ## Test checklist (real HA, phone + desktop)
 
 - [ ] + opens the add panel and the keyboard; nothing else opens the keyboard
-- [ ] Add panel floats over the list (card keeps its size), also on a short list in a Sections view; tap outside closes it without ticking anything
+- [x] Add panel floats over the list (card keeps its size), also on a short list in a Sections view (checked on a phone)
+- [ ] Tap outside the add panel closes it without ticking anything
 - [ ] Add to top and add to bottom, with picked chips, typed `#tags` and `#` suggestions
 - [x] Keyboard stays open while tapping chips and add buttons (one phone so far; other platform not yet)
 - [ ] A second HA user sees changes live
