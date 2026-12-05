@@ -1,6 +1,6 @@
 /*
  * Shared To-do Card for Home Assistant
- * v0.2.2 - built on the native Local To-do integration (todo.* entities).
+ * v0.2.3 - built on the native Local To-do integration (todo.* entities).
  *
  * Layout follows design "Option D", with adding as "Option E1":
  *  - Header: title, + (add) and ⋮ (Reorder items). The add panel only opens on +.
@@ -20,7 +20,7 @@
  *      update_item accepts due_date: null and description: null to clear them
  */
 
-const CARD_VERSION = "0.2.2";
+const CARD_VERSION = "0.2.3";
 const FEATURE_MOVE = 8; // TodoListEntityFeature.MOVE_TODO_ITEM
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/gu;
 const TAG_AT_CARET_RE = /(^|\s)#([\p{L}\p{N}_-]*)$/u;
@@ -825,9 +825,9 @@ class SharedTodoCard extends HTMLElement {
     const ed = this.$("editor");
     const timeNote = dueHasTime(item.due) ? ` <span class="hint">(time ${esc(String(item.due).slice(11, 16))} is kept)</span>` : "";
     ed.innerHTML = `
-      <form method="dialog" class="dlg" id="ed-form">
+      <form method="dialog" class="dlg" id="ed-form" tabindex="-1" autofocus>
         <div class="dlg-head">
-          <button type="button" class="icon" id="ed-close" aria-label="Close" autofocus>${icon("close")}</button>
+          <button type="button" class="icon" id="ed-close" aria-label="Close">${icon("close")}</button>
           <h2 id="ed-title">Edit item</h2>
         </div>
         <div class="dlg-body">
@@ -1006,6 +1006,9 @@ class SharedTodoCard extends HTMLElement {
       input, textarea, select { font: inherit; font-size: var(--stc-fs-l); color: var(--stc-text); background: transparent;
         border: 1px solid var(--stc-divider); border-radius: var(--stc-radius-md); box-sizing: border-box; width: 100%; }
       input, select { height: 48px; padding: 0 12px; }
+      /* iOS draws date fields with its own minimum width and centred text */
+      input[type="date"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; line-height: 46px; }
+      input[type="date"]::-webkit-date-and-time-value { text-align: left; }
       textarea { padding: 12px; line-height: 1.4; resize: vertical; }
       #add-input { border: 2px solid var(--stc-primary); padding: 0 11px; }
       input:focus, textarea:focus, select:focus { outline: none; border-color: var(--stc-primary); }
@@ -1072,9 +1075,13 @@ class SharedTodoCard extends HTMLElement {
         box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3); font-size: var(--stc-fs-m); }
       dialog::backdrop { background: rgba(0, 0, 0, 0.32); }
       @media (max-width: 450px), (max-height: 500px) {
-        dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+        /* Keep clear of the notch, status bar and home indicator, as HA's dialogs do */
+        dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; box-sizing: border-box;
+          padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
       }
       .dlg { display: flex; flex-direction: column; height: 100%; max-height: inherit; }
+      /* The dialog focuses the form itself on open (no keyboard, no focus ring) */
+      .dlg:focus { outline: none; }
       .dlg-head { display: flex; align-items: center; gap: 4px; padding: 12px 16px 8px 4px; }
       .dlg-head .icon { color: var(--stc-text); }
       .dlg-head h2 { margin: 0; font-size: var(--ha-font-size-2xl, 24px); font-weight: var(--ha-font-weight-normal, 400); line-height: 1.2; }
