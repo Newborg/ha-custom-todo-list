@@ -55,14 +55,16 @@
   const uid = () => "u" + ++n;
   const lists = {
     "todo.shared": [
-      { uid: uid(), summary: "Milk", status: "needs_action", description: "#groceries" },
+      // Labels use the 🏷️ form; "Rye bread" and "Buy candles" still have old #labels.
+      { uid: uid(), summary: "Milk", status: "needs_action", description: "\u{1F3F7}\uFE0Fgroceries" },
       { uid: uid(), summary: "Rye bread", status: "needs_action", description: "#groceries" },
-      { uid: uid(), summary: "Pay electricity bill", status: "needs_action", description: "#home\nPay in the bank app", due: "2026-12-03" },
+      { uid: uid(), summary: "Paint the fence", status: "needs_action", description: "\u{1F3F7}\uFE0FWeekend jobs \u{1F3F7}\uFE0Fhome" },
+      { uid: uid(), summary: "Pay electricity bill", status: "needs_action", description: "\u{1F3F7}home\nInvoice #4512, pay in the bank app", due: "2026-12-03" },
       { uid: uid(), summary: "Book dentist", status: "needs_action", due: "2026-12-10T14:30:00+01:00" },
-      { uid: uid(), summary: "Gift for grandma", status: "needs_action", description: "#christmas\nIdeas in the shared note" },
+      { uid: uid(), summary: "Gift for grandma", status: "needs_action", description: "\u{1F3F7}\uFE0Fchristmas\nIdeas in the shared note" },
       { uid: uid(), summary: "Return library books", status: "needs_action" },
       { uid: uid(), summary: "Buy candles", status: "completed", description: "#christmas" },
-      { uid: uid(), summary: "Coffee filters", status: "completed", description: "#groceries" },
+      { uid: uid(), summary: "Coffee filters", status: "completed", description: "\u{1F3F7}\uFE0Fgroceries" },
     ],
     "todo.groceries": [],
   };
@@ -119,7 +121,9 @@
   const card = document.createElement("shared-todo-card");
   // ?fold=1 makes the card foldable, ?fold=2 also starts it folded
   card.setConfig({ entity: "todo.shared", lists: ["todo.shared", "todo.groceries"],
-    collapsible: q.has("fold"), start_collapsed: q.get("fold") === "2" });
+    collapsible: q.has("fold"), start_collapsed: q.get("fold") === "2",
+    // ?colors=1 sets two label colours in the config
+    ...(q.has("colors") ? { label_colors: { christmas: "red", "weekend jobs": "light blue" } } : {}) });
   document.getElementById("slot").appendChild(card);
   card.hass = hass;
   window.card = card;

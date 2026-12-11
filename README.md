@@ -2,9 +2,9 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.3.1**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too, and the v0.2.3 edit dialog fixes have been checked on an iPhone.
+Status: **v0.4.0**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too, and the v0.2.3 edit dialog fixes have been checked on an iPhone. v0.4.0 (🏷️ labels in colour) is not yet checked on a real HA.
 
-Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel), folding follows Option F1.
+Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel), folding follows Option F1, labels follow Option G1 (coloured pills).
 
 ## Requirements
 
@@ -15,7 +15,7 @@ Must-have
 - Shared with other HA users
 
 Nice-to-have
-- Labels (decided: stored as `#tags` in the item description)
+- Labels (decided: stored as `🏷️label` on the first line of the item description; `#tags` before v0.4.0)
 - Target date
 - Move item to another list
 
@@ -24,7 +24,7 @@ Also: the phone keyboard should only open when the user asks to add or edit some
 ## Files
 
 - `shared-todo-card.js` – the whole card. Vanilla JS custom element with no build step and no dependencies.
-- `dev/demo.html` – local demo with a mocked `hass`. Serve the repo folder with any static file server and open `/dev/demo.html` (`?dark=1`, `?mushroom=1`). Not installed in HA.
+- `dev/demo.html` – local demo with a mocked `hass`. Serve the repo folder with any static file server and open `/dev/demo.html` (`?dark=1`, `?mushroom=1`, `?fold=1` or `?fold=2`, `?colors=1`). Not installed in HA.
 - `docs/ha-style-reference.md` – Home Assistant and Mushroom style values the card follows.
 
 ## Install (manual)
@@ -40,6 +40,9 @@ title: Shared list                     # optional, defaults to friendly name
 show_completed: true                   # optional
 collapsible: true                      # optional, tap the title to fold the card
 start_collapsed: true                  # optional, start folded (needs collapsible)
+label_colors:                          # optional, otherwise picked from the label name
+  groceries: green                     # an HA colour name or a hex value like "#4caf50"
+  weekend jobs: light-blue
 lists:                                 # optional, enables "Move to list"
   - todo.PLACEHOLDER_shared
   - todo.PLACEHOLDER_other
@@ -63,8 +66,10 @@ lists:                                 # optional, enables "Move to list"
 - **Add panel:** floats over the list under the header, like the ⋮ menu, so the card never changes size. ✕, Escape or a tap outside closes it. A tap inside the card that closes the panel does nothing else, so it can't tick or open an item by accident.
 - **Adding:** a field, the list's labels as toggle chips, and Add to top / Add to bottom. Enter adds to the bottom. One item per opening: the panel closes (and the keyboard with it) once the item is added. While typing, tapping a chip or button does not take focus from the field, so the keyboard does not flicker.
 - **Hidden keyboard:** on Android, hiding the keyboard keeps the field focused, so the next tap on a chip would bring the keyboard back. The card watches the visible screen height while the field has focus; when it grows back by more than 120 px, the keyboard was hidden and the field lets go of focus. Tapping the field or "+ New" opens the keyboard again on purpose.
-- **Labels:** stored as `#tag` tokens on the first line of the description, with notes after them. Tags are lowercased and may use Danish letters. Outside this card (the native card, Companion widget, voice) they show as plain text. Typing `#chr` suggests matching labels (with item counts) or "Create label #chr". "+ New" in the chips row starts a `#` in the field.
-- **Quick add:** `milk #groceries` still works: summary `milk`, description `#groceries`.
+- **Labels:** stored on the first line of the description, each starting with the 🏷️ emoji (`🏷️groceries 🏷️weekend jobs`), with notes on the next lines. The card never shows the emoji, and `#` is plain text everywhere (item names and notes). Reading accepts the emoji with or without its invisible variation selector, since some apps drop it. A label may contain spaces and keeps the case it was typed in; labels match regardless of case, and the first spelling seen is shown. Outside this card (the native card, Companion widget) the first line shows as `🏷️groceries`.
+- **New labels:** only through "+ New" (in the add panel and the Edit dialog). It turns into a small field; Enter or ✓ adds the label, picked. Enter there never adds the item. A name typed but not confirmed still counts when the item is added or saved.
+- **Label colours:** pills under items and a dot on chips, in HA's named colours (`--red-color` etc., so themes can change them). Each label gets one of 12 colours picked from its name, the same for every user; two labels can share a colour. `label_colors` in the YAML sets them by HA colour name or hex.
+- **Old #labels:** ⋮ › Convert old #labels rewrites items whose first line is only `#words` (the pre-0.4.0 format) to the 🏷️ form, for everyone. The entry shows only while such items exist. Opening such an item in the Edit dialog shows its old labels picked, so saving converts it too.
 - **Reorder:** ⋮ › Reorder items. Rows get a drag handle; only the handle drags (`touch-action: none`), so scrolling elsewhere stays normal. Arrow keys on a focused handle move one step. The new order is shown at once and then sent with `todo/item/move`. With a label filter on, moves happen within the filtered view.
 - **Folding (optional):** with `collapsible: true` the title row is one button with a chevron on the right. Folded, the card shows only the title and a badge with the number of items to do (grey at 0), which updates live. + and ⋮ are hidden while folded, so a tap meant to unfold can't start adding. Folding closes the add panel and menus and never opens the keyboard. It is per device and not remembered: every page load starts as `start_collapsed` says. In a Sections view the card may shrink to one row.
 - **Menus:** float over the card and never change its size. The Completed section has its own ⋮ with Clear completed, which needs two taps because the list is shared and deletion cannot be undone.
@@ -80,8 +85,9 @@ lists:                                 # optional, enables "Move to list"
 3. "Move to list" copies summary, description and due date only. The item gets a new uid in the target list.
 4. Dragging does not scroll the page. On a long list, drag in steps, or filter by label first.
 5. Before relying on the APIs, re-check them against the HA version actually installed (HA is updated monthly).
-6. No visual config editor (`getConfigForm`) yet. Configure the card in YAML.
-7. Optional: a repo layout that the HA Marketplace (formerly HACS, built in since 2026.11) can install from. Check the current Marketplace docs before adding `hacs.json` or similar.
+6. An item with no labels whose notes start with a line made only of `#words` (like `#4512`) is offered for conversion as if it had old labels.
+7. No visual config editor (`getConfigForm`) yet. Configure the card in YAML.
+8. Optional: a repo layout that the HA Marketplace (formerly HACS, built in since 2026.11) can install from. Check the current Marketplace docs before adding `hacs.json` or similar.
 
 ## Later (ideas, not planned yet)
 
@@ -92,6 +98,7 @@ Card settings, set in YAML or a visual editor:
 
 ## Changelog
 
+- 0.4.0: labels stored with 🏷️ instead of #, shown as coloured pills; "+ New" field for new labels; `label_colors`; Convert old #labels in ⋮; `#` is plain text; typed #labels and # suggestions removed. Also fixes the folded count badge colour.
 - 0.3.1: more space between the title and the label chips.
 - 0.3.0: optional folding: `collapsible` and `start_collapsed`; folded shows the title and the number of items to do.
 - 0.2.3: edit dialog on iPhone: header clears the status bar, no focus ring on ✕, due date field fits the screen.
@@ -106,7 +113,9 @@ Card settings, set in YAML or a visual editor:
 - [ ] + opens the add panel and the keyboard; nothing else opens the keyboard
 - [x] Add panel floats over the list (card keeps its size), also on a short list in a Sections view (checked on a phone)
 - [ ] Tap outside the add panel closes it without ticking anything
-- [ ] Add to top and add to bottom, with picked chips, typed `#tags` and `#` suggestions
+- [ ] Add to top and add to bottom, with picked chips and a new label from "+ New"; `#` in the name stays text
+- [ ] Labels: colours on pills and chips, `label_colors`, other apps show `🏷️label`
+- [ ] Convert old #labels: entry shows, converts all items, then disappears
 - [x] Keyboard stays open while typing and tapping chips (one phone so far; other platform not yet)
 - [x] Panel closes after adding (Add to top, Add to bottom, Enter)
 - [x] Type, hide the keyboard, tap a label: keyboard stays hidden (checked on a phone)

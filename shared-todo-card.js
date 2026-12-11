@@ -1,14 +1,17 @@
 /*
  * Shared To-do Card for Home Assistant
- * v0.3.1 - built on the native Local To-do integration (todo.* entities).
+ * v0.4.0 - built on the native Local To-do integration (todo.* entities).
  *
  * Layout follows design "Option D", with adding as "Option E1":
  *  - Header: title, + (add) and ⋮ (Reorder items). The add panel only opens on +.
  *  - Optional folding (collapsible: true): tapping the title folds the card to one row
  *    with the number of items to do; start_collapsed: true starts it folded.
  *  - Add panel: floats over the list (the card keeps its size). Text field, existing
- *    labels as toggle chips, "#" suggestions, Add to top / Add to bottom. Closes once
- *    the item is added; ✕, Escape or a tap outside also close it.
+ *    labels as toggle chips, "+ New" for a new label, Add to top / Add to bottom. Closes
+ *    once the item is added; ✕, Escape or a tap outside also close it.
+ *  - Labels: stored on the first line of the description, each starting with the 🏷️
+ *    emoji ("🏷️groceries 🏷️weekend jobs"). The card never shows the emoji; labels show as
+ *    pills in Home Assistant colours. "#" is plain text everywhere.
  *  - Reorder mode: drag rows by the handle (arrow keys on the handle also work).
  *  - Completed section: collapsed by default, its own ⋮ with Clear completed (two taps).
  *  - Edit dialog: full screen on phones, centred on larger screens (<dialog>, top layer).
@@ -22,26 +25,83 @@
  *      update_item accepts due_date: null and description: null to clear them
  */
 
-const CARD_VERSION = "0.3.1";
+const CARD_VERSION = "0.4.0";
 const FEATURE_MOVE = 8; // TodoListEntityFeature.MOVE_TODO_ITEM
-const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/gu;
-const TAG_AT_CARET_RE = /(^|\s)#([\p{L}\p{N}_-]*)$/u;
+// Labels start with the label emoji. Some apps drop the invisible variation selector (FE0F),
+// so it is optional when reading.
+const TAG_MARK = "\u{1F3F7}\uFE0F";
+const TAG_MARK_RE = /\u{1F3F7}\uFE0F?/gu;
+// Labels before v0.4.0: a first line made only of #words.
+const LEGACY_LINE_RE = /^\s*#[\p{L}\p{N}_-]+(?:\s+#[\p{L}\p{N}_-]+)*\s*$/u;
 
 // ---------- Pure helpers ----------
-const parseTags = (text) => {
-  const tags = [];
-  for (const m of (text || "").matchAll(TAG_RE)) tags.push(m[2].toLowerCase());
-  return [...new Set(tags)];
+// A label name: no emoji marker, single spaces, no leading #, at most 40 characters.
+const normTag = (t) =>
+  String(t ?? "").replace(TAG_MARK_RE, " ").replace(/\s+/g, " ").trim().replace(/^#+\s*/, "").slice(0, 40).trim();
+// Labels match regardless of case; the first spelling seen is the one shown.
+const tagKey = (t) => normTag(t).toLocaleLowerCase();
+const firstLine = (text) => {
+  const s = String(text || "");
+  const nl = s.indexOf("\n");
+  return nl < 0 ? [s, ""] : [s.slice(0, nl), s.slice(nl + 1)];
 };
-const stripTags = (text) =>
-  (text || "").replace(TAG_RE, "$1").replace(/[ \t]{2,}/g, " ").trim();
+// Splits a description into labels (first line, if it starts with the emoji) and notes.
+const splitDescription = (text) => {
+  const [first, rest] = firstLine(text);
+  if (!/^\s*\u{1F3F7}/u.test(first)) return { tags: [], notes: String(text || "").trim() };
+  const seen = new Set();
+  const tags = [];
+  for (const part of first.split(TAG_MARK_RE)) {
+    const t = normTag(part);
+    if (t && !seen.has(tagKey(t))) {
+      seen.add(tagKey(t));
+      tags.push(t);
+    }
+  }
+  return { tags, notes: rest.trim() };
+};
+const parseTags = (text) => splitDescription(text).tags;
+const notesOf = (text) => splitDescription(text).notes;
+// Old "#groceries #home" first line, or null.
+const legacySplit = (text) => {
+  const [first, rest] = firstLine(text);
+  if (!LEGACY_LINE_RE.test(first)) return null;
+  const tags = [...new Set(first.match(/#[\p{L}\p{N}_-]+/gu).map((m) => m.slice(1).toLowerCase()))];
+  return { tags, notes: rest.trim() };
+};
 const buildDescription = (tags, notes) => {
-  const tagLine = tags.map((t) => "#" + t).join(" ");
+  const tagLine = tags.map((t) => TAG_MARK + t).join(" ");
   const out = [tagLine, (notes || "").trim()].filter(Boolean).join("\n");
   return out || null;
 };
-const normTag = (t) => String(t || "").trim().replace(/^#+/, "").toLowerCase();
-const validTag = (t) => /^[\p{L}\p{N}_-]+$/u.test(t);
+
+// Home Assistant's named colours (--red-color etc.), with HA's defaults as fallbacks.
+const HA_COLORS = {
+  red: "#f44336", pink: "#e91e63", purple: "#926bc7", "deep-purple": "#6e41ab", indigo: "#3f51b5",
+  blue: "#2196f3", "light-blue": "#03a9f4", cyan: "#00bcd4", teal: "#009688", green: "#4caf50",
+  "light-green": "#8bc34a", lime: "#cddc39", yellow: "#ffeb3b", amber: "#ffc107", orange: "#ff9800",
+  "deep-orange": "#ff6f22", brown: "#795548", "light-grey": "#bdbdbd", grey: "#9e9e9e",
+  "dark-grey": "#606060", "blue-grey": "#607d8b", black: "#000000", white: "#ffffff",
+};
+// Colours picked automatically from a label's name (clear on light and dark themes).
+const AUTO_COLORS = ["red", "pink", "purple", "indigo", "blue", "cyan", "teal", "green", "amber", "orange", "deep-orange", "brown"];
+const haColor = (name) => `var(--${name}-color, ${HA_COLORS[name]})`;
+// A colour from YAML: an HA colour name ("light-blue", "light blue") or a hex value.
+const resolveColor = (c) => {
+  const v = String(c ?? "").trim();
+  const name = v.toLowerCase().replace(/[\s_]+/g, "-");
+  if (HA_COLORS[name]) return haColor(name);
+  if (/^#[0-9a-f]{3,8}$/i.test(v)) return v;
+  return null;
+};
+const hashKey = (s) => {
+  let h = 2166136261;
+  for (const ch of s) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+};
 // Due values arrive as "YYYY-MM-DD" or as an ISO datetime ("YYYY-MM-DDTHH:MM:SS+01:00").
 const dueDate = (due) => (due ? String(due).slice(0, 10) : "");
 const dueHasTime = (due) => !!due && String(due).length > 10;
@@ -154,8 +214,8 @@ class SharedTodoCard extends HTMLElement {
   // grows back clearly, the keyboard was hidden: let go of the focus.
   _checkKeyboardHidden() {
     const vv = window.visualViewport;
-    const input = this._built ? this.$("add-input") : null;
-    if (!vv || !input || this.shadowRoot.activeElement !== input) {
+    const input = this._built ? this.shadowRoot.activeElement : null;
+    if (!vv || !input || !["add-input", "add-newtag"].includes(input.id)) {
       this._vvMin = null;
       return;
     }
@@ -233,14 +293,40 @@ class SharedTodoCard extends HTMLElement {
   _visibleActive() {
     return this._activeItems().filter((i) => this._matchesFilter(i));
   }
-  // Labels used on any item, plus ones created while adding, sorted.
-  _allTags() {
-    const set = new Set(this._items.flatMap((i) => parseTags(i.description)));
-    for (const t of this._extraTags) set.add(t);
-    return [...set].sort();
+  // Labels used on any item (plus, if asked, ones created while adding), one spelling per
+  // label, sorted.
+  _allTags(withExtra = true) {
+    const byKey = new Map();
+    const add = (t) => byKey.has(tagKey(t)) || byKey.set(tagKey(t), t);
+    for (const i of this._items) parseTags(i.description).forEach(add);
+    if (withExtra) this._extraTags.forEach(add);
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   }
-  _tagCount(tag) {
-    return this._items.filter((i) => parseTags(i.description).includes(tag)).length;
+  // The spelling already in use for this label, if any.
+  _canonTag(t) {
+    const k = tagKey(t);
+    return this._allTags().find((x) => tagKey(x) === k) || normTag(t);
+  }
+  // CSS colour of a label: from label_colors in the YAML, else one picked from its name.
+  _tagColor(t) {
+    const k = tagKey(t);
+    const map = this._config?.label_colors;
+    if (map && typeof map === "object") {
+      for (const [label, c] of Object.entries(map)) {
+        if (tagKey(label) === k) {
+          const css = resolveColor(c);
+          if (css) return css;
+        }
+      }
+    }
+    return haColor(AUTO_COLORS[hashKey(k) % AUTO_COLORS.length]);
+  }
+  _dot(t) {
+    return `<span class="dot" style="--c:${esc(this._tagColor(t))}"></span>`;
+  }
+  // Items that still have labels in the pre-0.4.0 "#label" form.
+  _legacyItems() {
+    return this._items.filter((i) => !parseTags(i.description).length && legacySplit(i.description));
   }
   // Reorder and add-to-top need todo/item/move, which only entities with MOVE_TODO_ITEM support.
   _canMove() {
@@ -248,7 +334,7 @@ class SharedTodoCard extends HTMLElement {
     return (features & FEATURE_MOVE) !== 0;
   }
   _matchesFilter(item) {
-    return !this._filter || parseTags(item.description).includes(this._filter);
+    return !this._filter || parseTags(item.description).some((t) => tagKey(t) === this._filter);
   }
   _call(service, data) {
     return this._hass
@@ -368,13 +454,17 @@ class SharedTodoCard extends HTMLElement {
           <button class="tonal" id="reorder-done" hidden>Done</button>
           <div class="menu" id="menu" role="menu" hidden>
             <button role="menuitem" id="m-reorder">${icon("sort")}<span>Reorder items</span></button>
+            <button role="menuitem" id="m-convert" hidden></button>
           </div>
           <form class="add" id="add" hidden autocomplete="off" aria-label="Add item">
-          <div class="field-wrap">
-            <input id="add-input" type="text" enterkeyhint="done" aria-label="New item" placeholder="Item, e.g. milk" />
-            <div class="suggest" id="suggest" role="listbox" hidden></div>
+          <input id="add-input" type="text" enterkeyhint="done" aria-label="New item" placeholder="Item, e.g. milk" />
+          <div class="pick" id="pick" role="group" aria-label="Labels">
+            <span class="pick-chips" id="pick-chips"></span>
+            <span class="newtag" id="add-newtag-wrap" hidden>
+              <input id="add-newtag" type="text" enterkeyhint="done" maxlength="40" aria-label="New label" placeholder="New label" />
+              <button type="button" class="newtag-ok" id="add-newtag-ok" aria-label="Add label">${icon("check", 20)}</button>
+            </span>
           </div>
-          <div class="pick" id="pick"></div>
           <div class="add-actions">
             <button type="button" class="outline" id="add-top">${icon("top", 18)}<span>Add to top</span></button>
             <button type="submit" class="filled" id="add-bottom">${icon("bottom", 18)}<span id="add-bottom-label">Add to bottom</span></button>
@@ -416,6 +506,10 @@ class SharedTodoCard extends HTMLElement {
       this._reorder = false;
       this._renderAll();
     });
+    $("m-convert").addEventListener("click", () => {
+      this._closeMenus();
+      this._convertLegacy();
+    });
     $("m-clear").addEventListener("click", () => {
       const n = this._completedItems().length;
       if (!n) return this._closeMenus();
@@ -431,26 +525,32 @@ class SharedTodoCard extends HTMLElement {
     const input = $("add-input");
     $("add").addEventListener("submit", (ev) => {
       ev.preventDefault();
-      if (!$("suggest").hidden) {
-        const first = $("suggest").querySelector("[data-sugg]");
-        if (first) return this._applySuggestion(first.dataset.sugg, first.dataset.new === "1");
-      }
       this._submitAdd("bottom");
     });
     $("add-top").addEventListener("click", () => this._submitAdd("top"));
-    input.addEventListener("input", () => this._renderSuggest());
     input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape") {
-        if (!$("suggest").hidden) $("suggest").hidden = true;
-        else this._closeAdd();
+      if (ev.key === "Escape") this._closeAdd();
+    });
+    const newTag = $("add-newtag");
+    newTag.addEventListener("keydown", (ev) => {
+      // Enter creates the label (it must not submit the form and add the item).
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        this._commitAddTag();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this._closeAddTagField();
+        input.focus();
       }
     });
-    input.addEventListener("blur", () => setTimeout(() => ($("suggest").hidden = true), 150));
     // Height before the keyboard opens; the resize that opens it then lowers _vvMin.
-    input.addEventListener("focus", () => (this._vvMin = window.visualViewport?.height ?? null));
-    // Tapping chips, suggestions and the add buttons must not take focus from the
-    // field, or the phone keyboard closes and reopens while typing.
-    for (const id of ["pick", "suggest", "add-top", "add-bottom"]) {
+    for (const field of [input, newTag]) {
+      field.addEventListener("focus", () => (this._vvMin = window.visualViewport?.height ?? null));
+    }
+    // Tapping chips and the add buttons must not take focus from the field, or the
+    // phone keyboard closes and reopens while typing.
+    for (const id of ["pick", "add-top", "add-bottom"]) {
       for (const type of ["pointerdown", "mousedown"]) {
         $(id).addEventListener(type, (ev) => {
           if (ev.target.closest("button")) ev.preventDefault();
@@ -460,22 +560,18 @@ class SharedTodoCard extends HTMLElement {
     $("pick").addEventListener("click", (ev) => {
       const btn = ev.target.closest("button");
       if (!btn) return;
+      if (btn.id === "add-newtag-ok") return this._commitAddTag();
       if (btn.dataset.pickNew !== undefined) {
-        const v = input.value;
-        input.value = v + (v && !/\s$/.test(v) ? " #" : "#");
-        input.focus();
-        input.setSelectionRange(input.value.length, input.value.length);
-        this._renderSuggest();
+        // "+ New" turns into a small field; this is a request to type, so the keyboard opens.
+        $("add-newtag-wrap").hidden = false;
+        this._renderPick();
+        newTag.focus();
         return;
       }
       const tag = btn.dataset.pick;
       if (this._addTags.has(tag)) this._addTags.delete(tag);
       else this._addTags.add(tag);
       this._renderPick();
-    });
-    $("suggest").addEventListener("click", (ev) => {
-      const btn = ev.target.closest("[data-sugg]");
-      if (btn) this._applySuggestion(btn.dataset.sugg, btn.dataset.new === "1");
     });
 
     // Filter chips, completed toggle
@@ -582,8 +678,17 @@ class SharedTodoCard extends HTMLElement {
     if (!keep.some((id) => path.includes(this.$(id)))) this._closeMenus();
   }
   _renderMenus() {
-    if (!this._built) return;
+    if (!this._built || !this._config) return;
     const $ = (id) => this.$(id);
+    // ⋮ holds Reorder (needs MOVE support) and, while old #labels exist, Convert.
+    const canMove = this._canMove();
+    const legacy = this._legacyItems().length;
+    const folded = this._collapsed && !this._reorder;
+    $("menu-btn").hidden = this._reorder || folded || (!canMove && !legacy);
+    $("m-reorder").hidden = !canMove;
+    $("m-convert").hidden = !legacy;
+    $("m-convert").innerHTML = `${icon("tag")}<span>Convert old #labels (${legacy} ${legacy === 1 ? "item" : "items"})</span>`;
+    if ($("menu-btn").hidden && this._menu === "main") this._menu = null;
     $("menu").hidden = this._menu !== "main";
     $("done-menu").hidden = this._menu !== "completed";
     $("menu-btn").setAttribute("aria-expanded", String(this._menu === "main"));
@@ -607,6 +712,7 @@ class SharedTodoCard extends HTMLElement {
     this._adding = false;
     this._addTags.clear();
     this._extraTags.clear();
+    this._closeAddTagField();
     const input = this.$("add-input");
     if (input) {
       input.value = "";
@@ -617,81 +723,67 @@ class SharedTodoCard extends HTMLElement {
 
   _submitAdd(position) {
     const input = this.$("add-input");
-    const text = input.value;
-    const summary = stripTags(text);
+    const summary = input.value.trim();
     if (!summary) {
       input.focus();
       return;
     }
-    const tags = [...new Set([...this._addTags, ...parseTags(text)])];
+    // A label typed in the "new label" field but not confirmed still counts.
+    const pending = normTag(this.$("add-newtag").value);
+    if (pending) this._addTags.add(this._canonTag(pending));
+    const tags = [...this._addTags];
     input.value = "";
-    this.$("suggest").hidden = true;
     this._addItem(summary, tags, position);
     // One item per opening: close the panel (and the keyboard) once it is added.
     this._closeAdd();
   }
 
-  // The "#word" being typed at the caret, if any.
-  _tagQuery() {
-    const input = this.$("add-input");
-    const before = input.value.slice(0, input.selectionStart ?? input.value.length);
-    const m = before.match(TAG_AT_CARET_RE);
-    return m ? m[2].toLowerCase() : null;
-  }
-
-  _renderSuggest() {
-    const box = this.$("suggest");
-    const q = this._tagQuery();
-    if (q === null) {
-      box.hidden = true;
-      return;
+  // Adds the label typed in the "new label" field, picked, and goes back to the item field.
+  _commitAddTag() {
+    const field = this.$("add-newtag");
+    const t = normTag(field.value);
+    if (t) {
+      const name = this._canonTag(t);
+      this._extraTags.add(name);
+      this._addTags.add(name);
     }
-    const tags = this._allTags();
-    const matches = tags.filter((t) => t.startsWith(q) && !this._addTags.has(t)).slice(0, 5);
-    const canCreate = q && validTag(q) && !tags.includes(q);
-    if (!matches.length && !canCreate) {
-      box.hidden = true;
-      return;
-    }
-    box.innerHTML =
-      `<div class="suggest-head">Labels</div>` +
-      matches
-        .map((t) => {
-          const n = this._tagCount(t);
-          return `<button type="button" role="option" data-sugg="${esc(t)}">${icon("tag")}<span class="grow"><b>#${esc(t.slice(0, q.length))}</b>${esc(t.slice(q.length))}</span><span class="count">${n} ${n === 1 ? "item" : "items"}</span></button>`;
-        })
-        .join("") +
-      (canCreate
-        ? `<button type="button" role="option" class="create" data-sugg="${esc(q)}" data-new="1">${icon("plus")}<span class="grow">Create label #${esc(q)}</span></button>`
-        : "");
-    box.hidden = false;
-  }
-
-  // Removes the "#word" at the caret from the field and picks the label as a chip.
-  _applySuggestion(tag, isNew) {
-    const input = this.$("add-input");
-    const caret = input.selectionStart ?? input.value.length;
-    const before = input.value.slice(0, caret).replace(TAG_AT_CARET_RE, "$1");
-    const after = input.value.slice(caret);
-    input.value = before + after;
-    input.setSelectionRange(before.length, before.length);
-    if (isNew) this._extraTags.add(tag);
-    this._addTags.add(tag);
-    this.$("suggest").hidden = true;
+    this._closeAddTagField();
     this._renderPick();
-    input.focus();
+    this.$("add-input").focus();
+  }
+
+  _closeAddTagField() {
+    const field = this.$("add-newtag");
+    if (!field) return;
+    field.value = "";
+    this.$("add-newtag-wrap").hidden = true;
+  }
+
+  // Label chips: a coloured dot, or a check mark when picked; "+ New" while its field is closed.
+  _tagChipsHtml(tags, picked, showNew) {
+    return (
+      tags
+        .map((t) => {
+          const on = picked.has(t);
+          return `<button type="button" class="chip ${on ? "on" : "dotted"}" data-pick="${esc(t)}" aria-pressed="${on}">${on ? icon("check", 18) : this._dot(t)}${esc(t)}</button>`;
+        })
+        .join("") + (showNew ? `<button type="button" class="chip new" data-pick-new>${icon("plus", 18)}New</button>` : "")
+    );
   }
 
   _renderPick() {
     if (!this._built || !this._adding) return;
-    const tags = this._allTags();
-    this.$("pick").innerHTML =
-      tags
-        .map((t) => {
-          const on = this._addTags.has(t);
-          return `<button type="button" class="chip ${on ? "on" : ""}" data-pick="${esc(t)}" aria-pressed="${on}">${on ? icon("check", 18) : ""}#${esc(t)}</button>`;
-        })
-        .join("") + `<button type="button" class="chip new" data-pick-new>${icon("plus", 18)}New</button>`;
+    this.$("pick-chips").innerHTML = this._tagChipsHtml(this._allTags(), this._addTags, this.$("add-newtag-wrap").hidden);
+  }
+
+  // Rewrites "#label" first lines (before v0.4.0) to the 🏷️ form, for everyone.
+  async _convertLegacy() {
+    const items = this._legacyItems();
+    for (const item of items) {
+      const { tags, notes } = legacySplit(item.description);
+      await this._call("update_item", { item: item.uid, description: buildDescription(tags, notes) });
+    }
+    if (items.length) this._toast(`Labels converted on ${items.length} ${items.length === 1 ? "item" : "items"}`);
   }
 
   // ---------- Drag to reorder ----------
@@ -787,7 +879,6 @@ class SharedTodoCard extends HTMLElement {
     $("add-btn").classList.toggle("on", this._adding);
     $("add-btn").setAttribute("aria-label", this._adding ? "Close adding" : "Add item");
     $("add-btn").innerHTML = icon(this._adding ? "close" : "plus");
-    $("menu-btn").hidden = this._reorder || !canMove || folded;
     $("reorder-done").hidden = !this._reorder;
 
     $("add").hidden = !this._adding || this._reorder;
@@ -803,18 +894,22 @@ class SharedTodoCard extends HTMLElement {
     if (!this._built || !this._config) return;
     const $ = (id) => this.$(id);
     this._renderTitle();
+    this._renderMenus();
 
     $("error").hidden = !this._error;
     $("error").textContent = this._error ? `Could not load ${this._config.entity}: ${this._error}` : "";
 
-    // Filter chips
-    const allTags = [...new Set(this._items.flatMap((i) => parseTags(i.description)))].sort();
-    if (this._filter && !allTags.includes(this._filter)) this._filter = null;
+    // Filter chips (the filter is kept as the label's lower-case key)
+    const allTags = this._allTags(false);
+    if (this._filter && !allTags.some((t) => tagKey(t) === this._filter)) this._filter = null;
     $("chips").hidden = allTags.length === 0;
     $("chips").innerHTML = allTags.length
       ? `<button class="chip ${this._filter ? "" : "on"}" data-tag="" aria-pressed="${!this._filter}">All</button>` +
         allTags
-          .map((t) => `<button class="chip ${this._filter === t ? "on" : ""}" data-tag="${esc(t)}" aria-pressed="${this._filter === t}">#${esc(t)}</button>`)
+          .map((t) => {
+            const on = this._filter === tagKey(t);
+            return `<button class="chip dotted ${on ? "on" : ""}" data-tag="${esc(tagKey(t))}" aria-pressed="${on}">${this._dot(t)}${esc(t)}</button>`;
+          })
           .join("")
       : "";
 
@@ -842,15 +937,15 @@ class SharedTodoCard extends HTMLElement {
   }
 
   _rowHtml(item, done) {
-    const tags = parseTags(item.description);
-    const notes = stripTags(item.description).split("\n")[0];
+    const { tags, notes: allNotes } = splitDescription(item.description);
+    const notes = allNotes.split("\n")[0];
     const due = dueDate(item.due);
     const overdue = due && !done && due < localToday();
     const reorder = this._reorder && !done;
     const meta =
       tags.length || due || notes
         ? `<span class="meta">
-            ${tags.length ? `<span class="tags">${tags.map((t) => "#" + esc(t)).join(" ")}</span>` : ""}
+            ${tags.map((t) => `<span class="tag" style="--c:${esc(this._tagColor(t))}">${esc(t)}</span>`).join("")}
             ${due ? `<span class="due ${overdue ? "overdue" : ""}">${icon("clock", 14)}${esc(this._formatDue(item.due))}</span>` : ""}
             ${notes ? `<span class="notes">${esc(notes)}</span>` : ""}
           </span>`
@@ -870,7 +965,9 @@ class SharedTodoCard extends HTMLElement {
     const item = this._items.find((i) => i.uid === uid);
     if (!item) return;
     this._editingUid = uid;
-    this._edTags = new Set(parseTags(item.description));
+    // An item with old "#labels" opens with them as labels, so saving converts it.
+    const parts = (!parseTags(item.description).length && legacySplit(item.description)) || splitDescription(item.description);
+    this._edTags = new Set(parts.tags.map((t) => this._canonTag(t)));
     const lists = (this._config.lists || []).filter((e) => e !== this._config.entity);
     const ed = this.$("editor");
     const timeNote = dueHasTime(item.due) ? ` <span class="hint">(time ${esc(String(item.due).slice(11, 16))} is kept)</span>` : "";
@@ -883,11 +980,16 @@ class SharedTodoCard extends HTMLElement {
         <div class="dlg-body">
           <label class="field"><span class="label">Name</span><input id="ed-summary" type="text" value="${esc(item.summary)}" /></label>
           <div class="field"><span class="label" id="ed-tags-label">Labels</span>
-            <div class="pick" id="ed-tags" role="group" aria-labelledby="ed-tags-label"></div>
-            <input id="ed-newtag" type="text" placeholder="New label, then Enter" hidden enterkeyhint="done" aria-label="New label" />
+            <div class="pick" id="ed-tags" role="group" aria-labelledby="ed-tags-label">
+              <span class="pick-chips" id="ed-tag-chips"></span>
+              <span class="newtag" id="ed-newtag-wrap" hidden>
+                <input id="ed-newtag" type="text" enterkeyhint="done" maxlength="40" aria-label="New label" placeholder="New label" />
+                <button type="button" class="newtag-ok" id="ed-newtag-ok" aria-label="Add label">${icon("check", 20)}</button>
+              </span>
+            </div>
           </div>
           <label class="field"><span class="label">Due date${timeNote}</span><input id="ed-due" type="date" value="${esc(dueDate(item.due))}" /></label>
-          <label class="field"><span class="label">Notes</span><textarea id="ed-notes" rows="4">${esc(stripTags(item.description))}</textarea></label>
+          <label class="field"><span class="label">Notes</span><textarea id="ed-notes" rows="4">${esc(parts.notes)}</textarea></label>
           ${lists.length
             ? `<label class="field"><span class="label">Move to list</span><select id="ed-move"><option value="">${esc(this._listName(this._config.entity))} (this list)</option>${lists
                 .map((e) => `<option value="${esc(e)}">${esc(this._listName(e))}</option>`)
@@ -908,11 +1010,20 @@ class SharedTodoCard extends HTMLElement {
     q("#ed-save").addEventListener("click", () => this._saveEdit());
     q("#ed-delete").addEventListener("click", () => this._deleteEditing());
     q("#ed-move")?.addEventListener("change", (ev) => this._moveToList(ev.target.value));
+    const commitTag = () => {
+      const t = normTag(q("#ed-newtag").value);
+      if (t) this._edTags.add(this._canonTag(t));
+      q("#ed-newtag").value = "";
+      q("#ed-newtag-wrap").hidden = true;
+      this._renderEdTags();
+    };
     q("#ed-tags").addEventListener("click", (ev) => {
       const btn = ev.target.closest("button");
       if (!btn) return;
+      if (btn.id === "ed-newtag-ok") return commitTag();
       if (btn.dataset.pickNew !== undefined) {
-        q("#ed-newtag").hidden = false;
+        q("#ed-newtag-wrap").hidden = false;
+        this._renderEdTags();
         q("#ed-newtag").focus();
         return;
       }
@@ -922,16 +1033,15 @@ class SharedTodoCard extends HTMLElement {
       this._renderEdTags();
     });
     q("#ed-newtag").addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter") return;
-      ev.preventDefault();
-      const t = normTag(ev.target.value);
-      if (t && validTag(t)) {
-        this._edTags.add(t);
-        ev.target.value = "";
-        ev.target.hidden = true;
+      // Enter adds the label; Escape closes only this field, not the dialog.
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        commitTag();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        q("#ed-newtag").value = "";
+        q("#ed-newtag-wrap").hidden = true;
         this._renderEdTags();
-      } else if (t) {
-        this._toast("Labels can only use letters, numbers, - and _");
       }
     });
     ed.showModal();
@@ -942,16 +1052,13 @@ class SharedTodoCard extends HTMLElement {
   }
 
   _renderEdTags() {
-    const box = this.$("editor").querySelector("#ed-tags");
+    const ed = this.$("editor");
+    const box = ed.querySelector("#ed-tag-chips");
     if (!box) return;
-    const tags = [...new Set([...this._allTags(), ...this._edTags])].sort();
-    box.innerHTML =
-      tags
-        .map((t) => {
-          const on = this._edTags.has(t);
-          return `<button type="button" class="chip ${on ? "on" : ""}" data-pick="${esc(t)}" aria-pressed="${on}">${on ? icon("check", 18) : ""}#${esc(t)}</button>`;
-        })
-        .join("") + `<button type="button" class="chip new" data-pick-new>${icon("plus", 18)}New</button>`;
+    const byKey = new Map(this._allTags().map((t) => [tagKey(t), t]));
+    for (const t of this._edTags) if (!byKey.has(tagKey(t))) byKey.set(tagKey(t), t);
+    const tags = [...byKey.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    box.innerHTML = this._tagChipsHtml(tags, this._edTags, ed.querySelector("#ed-newtag-wrap").hidden);
   }
 
   async _saveEdit() {
@@ -963,7 +1070,7 @@ class SharedTodoCard extends HTMLElement {
     if (!summary) return this._toast("The item needs a name");
     // A label typed in the "new label" field but not confirmed with Enter still counts.
     const pendingTag = normTag(q("#ed-newtag").value);
-    if (pendingTag && validTag(pendingTag)) this._edTags.add(pendingTag);
+    if (pendingTag) this._edTags.add(this._canonTag(pendingTag));
     const notes = q("#ed-notes").value;
     const due = q("#ed-due").value;
     const data = { item: item.uid, description: buildDescription([...this._edTags], notes) };
@@ -1065,7 +1172,6 @@ class SharedTodoCard extends HTMLElement {
       .add { position: absolute; top: 100%; left: 8px; right: 8px; z-index: 5; display: flex; flex-direction: column; gap: 10px;
         padding: 14px; background: var(--stc-surface); border: 1px solid var(--stc-divider); border-radius: 12px;
         box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28); }
-      .field-wrap { position: relative; }
       input, textarea, select { font: inherit; font-size: var(--stc-fs-l); color: var(--stc-text); background: transparent;
         border: 1px solid var(--stc-divider); border-radius: var(--stc-radius-md); box-sizing: border-box; width: 100%; }
       input, select { height: 48px; padding: 0 12px; }
@@ -1081,16 +1187,13 @@ class SharedTodoCard extends HTMLElement {
         justify-content: center; gap: 6px; font-weight: var(--stc-fw-medium); white-space: nowrap; }
       .outline { border: 1px solid var(--stc-divider); color: var(--stc-primary); }
       .filled { background: var(--stc-primary); color: var(--text-primary-color, #fff); }
-      .suggest { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 6; padding: 6px 0;
-        background: var(--stc-surface); border: 1px solid var(--stc-divider); border-radius: 12px;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24); }
-      .suggest-head { padding: 6px 16px 4px; font-size: var(--stc-fs-s); font-weight: var(--stc-fw-medium); color: var(--stc-text2); }
-      .suggest button { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; text-align: left; }
-      .suggest button svg { color: var(--stc-text2); }
-      .suggest button:hover { background: var(--stc-hover); }
-      .suggest .create, .suggest .create svg { color: var(--stc-primary); }
-      .grow { flex: 1; min-width: 0; }
-      .count { font-size: var(--stc-fs-s); color: var(--stc-text2); }
+      /* "+ New" turns into this small field */
+      .pick-chips { display: contents; }
+      .newtag { height: 32px; width: 170px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 2px;
+        padding: 0 2px 0 10px; border: 2px solid var(--stc-primary); border-radius: var(--stc-radius-md); }
+      .newtag input { flex: 1; min-width: 0; height: 28px; padding: 0; border: none; border-radius: 0; }
+      .newtag-ok { flex: none; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+        border-radius: 6px; color: var(--stc-primary); }
 
       /* Chips (HA shape: 8 px corners) */
       .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px 4px; }
@@ -1099,6 +1202,11 @@ class SharedTodoCard extends HTMLElement {
       .chip.on { background: var(--stc-tint); color: var(--stc-primary); border-color: transparent; padding-left: 8px; }
       .chips .chip.on { padding-left: 12px; }
       .chip.new { border-style: dashed; color: var(--stc-text2); padding-left: 8px; }
+      /* Label colours: HA's named colours, a dot on chips and a tinted pill on rows */
+      .chip.dotted { padding-left: 10px; gap: 6px; }
+      .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+      .tag { height: 20px; box-sizing: border-box; padding: 0 7px; border-radius: 6px; display: inline-flex; align-items: center;
+        white-space: nowrap; color: var(--stc-text); background: color-mix(in srgb, var(--c) 22%, transparent); }
 
       /* Rows */
       .error { color: var(--error-color, #db4437); padding: 0 16px 8px; }
@@ -1112,9 +1220,8 @@ class SharedTodoCard extends HTMLElement {
       .body { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 10px 0 8px; text-align: left; }
       .summary { line-height: 20px; overflow-wrap: anywhere; }
       .is-done .summary { text-decoration: line-through; color: var(--stc-text2); }
-      .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px;
+      .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px;
         font-size: var(--stc-fs-s); line-height: 16px; color: var(--stc-text2); }
-      .tags { color: var(--stc-primary); }
       .due { display: inline-flex; align-items: center; gap: 3px; }
       .due.overdue { color: var(--warning-color, #ffa600); }
       .notes { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
@@ -1166,7 +1273,7 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "shared-todo-card",
   name: "Shared To-do Card",
-  description: "To-do list with add-to-top, label picker, drag-to-reorder behind a menu, and #tag labels.",
+  description: "To-do list with add-to-top, coloured labels, drag-to-reorder behind a menu, and folding.",
   preview: false,
 });
 console.info(`%c SHARED-TODO-CARD %c v${CARD_VERSION} `, "background:#03a9f4;color:#fff", "");
