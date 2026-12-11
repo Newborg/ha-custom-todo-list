@@ -1,9 +1,11 @@
 /*
  * Shared To-do Card for Home Assistant
- * v0.2.3 - built on the native Local To-do integration (todo.* entities).
+ * v0.3.0 - built on the native Local To-do integration (todo.* entities).
  *
  * Layout follows design "Option D", with adding as "Option E1":
  *  - Header: title, + (add) and ⋮ (Reorder items). The add panel only opens on +.
+ *  - Optional folding (collapsible: true): tapping the title folds the card to one row
+ *    with the number of items to do; start_collapsed: true starts it folded.
  *  - Add panel: floats over the list (the card keeps its size). Text field, existing
  *    labels as toggle chips, "#" suggestions, Add to top / Add to bottom. Closes once
  *    the item is added; ✕, Escape or a tap outside also close it.
@@ -20,7 +22,7 @@
  *      update_item accepts due_date: null and description: null to clear them
  */
 
-const CARD_VERSION = "0.2.3";
+const CARD_VERSION = "0.3.0";
 const FEATURE_MOVE = 8; // TodoListEntityFeature.MOVE_TODO_ITEM
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/gu;
 const TAG_AT_CARET_RE = /(^|\s)#([\p{L}\p{N}_-]*)$/u;
@@ -67,6 +69,7 @@ const MDI = {
   clock: "M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M16.2,16.2L11,13V7H12.5V12.2L17,14.9L16.2,16.2Z",
   chevronRight: "M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z",
   chevronDown: "M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z",
+  chevronUp: "M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z",
   drag: "M21,11H3V9H21V11M21,13H3V15H21V13Z",
   top: "M8,11H11V21H13V11H16L12,7L8,11M4,3V5H20V3H4Z",
   bottom: "M16,13H13V3H11V13H8L12,17L16,13M4,19V21H20V19H4Z",
@@ -114,7 +117,9 @@ class SharedTodoCard extends HTMLElement {
       throw new Error("Set 'entity' to a todo.* entity");
     }
     const entityChanged = this._config && this._config.entity !== config.entity;
-    this._config = { title: null, show_completed: true, lists: [], ...config };
+    this._config = { title: null, show_completed: true, lists: [], collapsible: false, start_collapsed: false, ...config };
+    // Folding is per device and per page load: it always starts from start_collapsed.
+    this._collapsed = this._config.collapsible === true && this._config.start_collapsed === true;
     if (entityChanged) this._resubscribe();
     if (this._built) this._renderAll();
   }
@@ -163,11 +168,13 @@ class SharedTodoCard extends HTMLElement {
   }
 
   getCardSize() {
+    if (this._collapsed) return 1;
     return 2 + Math.min(this._activeItems().length, 10);
   }
 
   getGridOptions() {
-    return { columns: 12, min_columns: 6, min_rows: 3 };
+    // A foldable card must be allowed down to the height of its title row.
+    return { columns: 12, min_columns: 6, min_rows: this._config?.collapsible ? 1 : 3 };
   }
 
   // ---------- Subscription ----------
@@ -353,7 +360,7 @@ class SharedTodoCard extends HTMLElement {
     this._built = true;
     this.shadowRoot.innerHTML = `
       <style>${SharedTodoCard.styles}</style>
-      <ha-card>
+      <ha-card id="card">
         <div class="header">
           <h1 class="title" id="title"></h1>
           <button class="icon add-btn" id="add-btn" aria-label="Add item">${icon("plus")}</button>
@@ -393,6 +400,9 @@ class SharedTodoCard extends HTMLElement {
     const $ = (id) => this.$(id);
 
     // Header and menus
+    $("title").addEventListener("click", (ev) => {
+      if (ev.target.closest("#title-btn")) this._setCollapsed(!this._collapsed);
+    });
     $("add-btn").addEventListener("click", () => (this._adding ? this._closeAdd() : this._openAdd()));
     $("menu-btn").addEventListener("click", () => this._toggleMenu("main"));
     $("done-menu-btn").addEventListener("click", () => this._toggleMenu("completed"));
@@ -505,6 +515,42 @@ class SharedTodoCard extends HTMLElement {
     });
 
     this._renderAll();
+  }
+
+  // ---------- Folding ----------
+  _setCollapsed(collapsed) {
+    this._collapsed = collapsed;
+    if (collapsed) {
+      // Folding closes the add panel and menus; it never opens the keyboard.
+      if (this._adding) this._closeAdd(false);
+      this._menu = null;
+      this._confirmClear = false;
+    }
+    this._renderAll(); // _renderTitle keeps keyboard focus on the button
+  }
+
+  _renderTitle() {
+    const name =
+      this._config.title ?? this._hass?.states[this._config.entity]?.attributes.friendly_name ?? this._config.entity;
+    const title = this.$("title");
+    const foldable = this._config.collapsible === true && !this._reorder;
+    title.classList.toggle("foldable", foldable);
+    if (!foldable) {
+      title.textContent = this._reorder ? "Reorder items" : name;
+      return;
+    }
+    const n = this._activeItems().length;
+    const count = this._collapsed
+      ? `<span class="count${n ? "" : " zero"}" aria-hidden="true">${n}</span><span class="sr">, ${n} to do</span>`
+      : "";
+    const html = `<button type="button" class="title-btn" id="title-btn" aria-expanded="${!this._collapsed}">` +
+      `<span class="title-text">${esc(name)}</span>${count}${icon(this._collapsed ? "chevronDown" : "chevronUp")}</button>`;
+    // Only redraw when something changed, so keyboard focus stays on the button.
+    if (title.innerHTML !== html) {
+      const hadFocus = this.shadowRoot.activeElement?.id === "title-btn";
+      title.innerHTML = html;
+      if (hadFocus) this.$("title-btn").focus({ preventScroll: true });
+    }
   }
 
   // ---------- Menus ----------
@@ -730,15 +776,18 @@ class SharedTodoCard extends HTMLElement {
     const $ = (id) => this.$(id);
     const canMove = this._canMove();
     if (!canMove) this._reorder = false;
-    const name =
-      this._config.title ?? this._hass?.states[this._config.entity]?.attributes.friendly_name ?? this._config.entity;
-    $("title").textContent = this._reorder ? "Reorder items" : name;
+    const folded = this._collapsed && !this._reorder;
+    if (folded) {
+      this._adding = false;
+      this._menu = null;
+    }
+    this.$("card").classList.toggle("folded", folded);
 
-    $("add-btn").hidden = this._reorder;
+    $("add-btn").hidden = this._reorder || folded;
     $("add-btn").classList.toggle("on", this._adding);
     $("add-btn").setAttribute("aria-label", this._adding ? "Close adding" : "Add item");
     $("add-btn").innerHTML = icon(this._adding ? "close" : "plus");
-    $("menu-btn").hidden = this._reorder || !canMove;
+    $("menu-btn").hidden = this._reorder || !canMove || folded;
     $("reorder-done").hidden = !this._reorder;
 
     $("add").hidden = !this._adding || this._reorder;
@@ -753,6 +802,7 @@ class SharedTodoCard extends HTMLElement {
   _renderList() {
     if (!this._built || !this._config) return;
     const $ = (id) => this.$(id);
+    this._renderTitle();
 
     $("error").hidden = !this._error;
     $("error").textContent = this._error ? `Could not load ${this._config.entity}: ${this._error}` : "";
@@ -980,6 +1030,19 @@ class SharedTodoCard extends HTMLElement {
       .title { flex: 1; min-width: 0; margin: 0; padding: 12px 16px; font-size: var(--ha-card-header-font-size, var(--ha-font-size-2xl, 24px));
         font-weight: var(--ha-font-weight-normal, 400); line-height: var(--ha-line-height-condensed, 1.2); letter-spacing: -0.012em;
         color: var(--ha-card-header-color, var(--stc-text)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* Foldable title: the whole row is one button; folded shows the count of items to do */
+      .title.foldable { padding: 0; }
+      .title-btn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 8px 12px 16px; text-align: left;
+        border-radius: 12px; font: inherit; letter-spacing: inherit; color: inherit; }
+      .title-btn svg { margin-left: auto; color: var(--stc-text2); }
+      .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .count { flex: none; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 8px; border-radius: 12px;
+        background: var(--stc-tint); color: var(--stc-primary); font-size: 13px; font-weight: var(--stc-fw-medium);
+        line-height: 24px; letter-spacing: normal; text-align: center; }
+      .count.zero { background: color-mix(in srgb, var(--stc-text) 8%, transparent); color: var(--stc-text2); }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .folded .header ~ *:not(dialog) { display: none !important; }
+      .folded .header { padding-right: 8px; }
       .icon { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
         color: var(--stc-text2); flex: none; }
       .icon:hover { background: var(--stc-hover); }

@@ -117,7 +117,9 @@
   };
   await customElements.whenDefined("shared-todo-card");
   const card = document.createElement("shared-todo-card");
-  card.setConfig({ entity: "todo.shared", lists: ["todo.shared", "todo.groceries"] });
+  // ?fold=1 makes the card foldable, ?fold=2 also starts it folded
+  card.setConfig({ entity: "todo.shared", lists: ["todo.shared", "todo.groceries"],
+    collapsible: q.has("fold"), start_collapsed: q.get("fold") === "2" });
   document.getElementById("slot").appendChild(card);
   card.hass = hass;
   window.card = card;

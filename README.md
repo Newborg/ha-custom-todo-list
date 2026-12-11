@@ -2,9 +2,9 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.2.3**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.2.3 (iPhone edit dialog) is not yet checked on an iPhone.
+Status: **v0.3.0**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.2.3 (iPhone edit dialog) and v0.3.0 (folding) are not yet checked on a real HA.
 
-Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel).
+Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel), folding follows Option F1.
 
 ## Requirements
 
@@ -38,6 +38,8 @@ type: custom:shared-todo-card
 entity: todo.PLACEHOLDER_shared        # required, a Local To-do entity
 title: Shared list                     # optional, defaults to friendly name
 show_completed: true                   # optional
+collapsible: true                      # optional, tap the title to fold the card
+start_collapsed: true                  # optional, start folded (needs collapsible)
 lists:                                 # optional, enables "Move to list"
   - todo.PLACEHOLDER_shared
   - todo.PLACEHOLDER_other
@@ -64,6 +66,7 @@ lists:                                 # optional, enables "Move to list"
 - **Labels:** stored as `#tag` tokens on the first line of the description, with notes after them. Tags are lowercased and may use Danish letters. Outside this card (the native card, Companion widget, voice) they show as plain text. Typing `#chr` suggests matching labels (with item counts) or "Create label #chr". "+ New" in the chips row starts a `#` in the field.
 - **Quick add:** `milk #groceries` still works: summary `milk`, description `#groceries`.
 - **Reorder:** ⋮ › Reorder items. Rows get a drag handle; only the handle drags (`touch-action: none`), so scrolling elsewhere stays normal. Arrow keys on a focused handle move one step. The new order is shown at once and then sent with `todo/item/move`. With a label filter on, moves happen within the filtered view.
+- **Folding (optional):** with `collapsible: true` the title row is one button with a chevron on the right. Folded, the card shows only the title and a badge with the number of items to do (grey at 0), which updates live. + and ⋮ are hidden while folded, so a tap meant to unfold can't start adding. Folding closes the add panel and menus and never opens the keyboard. It is per device and not remembered: every page load starts as `start_collapsed` says. In a Sections view the card may shrink to one row.
 - **Menus:** float over the card and never change its size. The Completed section has its own ⋮ with Clear completed, which needs two taps because the list is shared and deletion cannot be undone.
 - **Edit dialog:** a `<dialog>` in the browser's top layer with HA's dialog sizes: full screen when the screen is at most 450 px wide or 500 px tall, otherwise a centred 580 px dialog with 24 px corners. Full screen keeps clear of the notch, status bar and home indicator (safe-area insets). Focus starts on the form itself, so the keyboard does not open by itself and no focus ring shows. The date field drops iOS's own styling so it fits the width. Labels use the same chips as adding.
 - **Due times:** the editor only has a date field. Saving sends the due field only when the date changed, and a due time set elsewhere is kept (shown as "time 14:30 is kept").
@@ -89,6 +92,7 @@ Card settings, set in YAML or a visual editor:
 
 ## Changelog
 
+- 0.3.0: optional folding: `collapsible` and `start_collapsed`; folded shows the title and the number of items to do.
 - 0.2.3: edit dialog on iPhone: header clears the status bar, no focus ring on ✕, due date field fits the screen.
 - 0.2.2: add panel closes after adding one item; hiding the keyboard releases the field, so tapping a label no longer reopens the keyboard.
 - 0.2.1: add panel floats over the list instead of pushing the card taller; tap outside closes it.
@@ -112,6 +116,7 @@ Card settings, set in YAML or a visual editor:
 - [x] Edit an item whose due has a time: time survives a save and a date change
 - [ ] Edit dialog is full screen on the phone and centred on desktop
 - [ ] iPhone: edit dialog header below the status bar, no ring around ✕, due date field inside the screen
+- [ ] Folding: tap the title folds and unfolds, the count updates when someone else adds, `start_collapsed` applies on every load, cards below move up in Sections
 - [ ] Move to another list
 - [ ] Completed section, its ⋮, and two-tap Clear completed
 - [ ] Mushroom Shadow and default theme, light and dark, Companion app on Android and iOS
