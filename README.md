@@ -117,8 +117,7 @@ Card settings, set in YAML or a visual editor:
 - [x] Edit an item whose due has a time: time survives a save and a date change
 - [ ] Edit dialog is full screen on the phone and centred on desktop
 - [ ] iPhone: edit dialog header below the status bar, no ring around ✕, due date field inside the screen
-- [x] Folding: tap the title folds and unfolds; the count updates live (checked on a phone)
-- [ ] Folding: `start_collapsed` applies on every load; cards below move up in Sections
+- [x] Folding: tap the title folds and unfolds; the count updates live; `start_collapsed` applies on every load; cards below move up in Sections (checked on a phone)
 - [ ] Move to another list
 - [ ] Completed section, its ⋮, and two-tap Clear completed
 - [ ] Mushroom Shadow and default theme, light and dark, Companion app on Android and iOS
