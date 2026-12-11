@@ -1,6 +1,6 @@
 /*
  * Shared To-do Card for Home Assistant
- * v0.4.0 - built on the native Local To-do integration (todo.* entities).
+ * v0.4.1 - built on the native Local To-do integration (todo.* entities).
  *
  * Layout follows design "Option D", with adding as "Option E1":
  *  - Header: title, + (add) and ⋮ (Reorder items). The add panel only opens on +.
@@ -25,14 +25,12 @@
  *      update_item accepts due_date: null and description: null to clear them
  */
 
-const CARD_VERSION = "0.4.0";
+const CARD_VERSION = "0.4.1";
 const FEATURE_MOVE = 8; // TodoListEntityFeature.MOVE_TODO_ITEM
 // Labels start with the label emoji. Some apps drop the invisible variation selector (FE0F),
 // so it is optional when reading.
 const TAG_MARK = "\u{1F3F7}\uFE0F";
 const TAG_MARK_RE = /\u{1F3F7}\uFE0F?/gu;
-// Labels before v0.4.0: a first line made only of #words.
-const LEGACY_LINE_RE = /^\s*#[\p{L}\p{N}_-]+(?:\s+#[\p{L}\p{N}_-]+)*\s*$/u;
 
 // ---------- Pure helpers ----------
 // A label name: no emoji marker, single spaces, no leading #, at most 40 characters.
@@ -61,14 +59,6 @@ const splitDescription = (text) => {
   return { tags, notes: rest.trim() };
 };
 const parseTags = (text) => splitDescription(text).tags;
-const notesOf = (text) => splitDescription(text).notes;
-// Old "#groceries #home" first line, or null.
-const legacySplit = (text) => {
-  const [first, rest] = firstLine(text);
-  if (!LEGACY_LINE_RE.test(first)) return null;
-  const tags = [...new Set(first.match(/#[\p{L}\p{N}_-]+/gu).map((m) => m.slice(1).toLowerCase()))];
-  return { tags, notes: rest.trim() };
-};
 const buildDescription = (tags, notes) => {
   const tagLine = tags.map((t) => TAG_MARK + t).join(" ");
   const out = [tagLine, (notes || "").trim()].filter(Boolean).join("\n");
@@ -134,7 +124,6 @@ const MDI = {
   top: "M8,11H11V21H13V11H16L12,7L8,11M4,3V5H20V3H4Z",
   bottom: "M16,13H13V3H11V13H8L12,17L16,13M4,19V21H20V19H4Z",
   sweep: "M15,16H19V18H15V16M15,8H22V10H15V8M15,12H21V14H15V12M3,18A2,2 0 0,0 5,20H11A2,2 0 0,0 13,18V8H3V18M14,5H11L10,4H6L5,5H2V7H14V5Z",
-  tag: "M5.5,7A1.5,1.5 0 0,1 4,5.5A1.5,1.5 0 0,1 5.5,4A1.5,1.5 0 0,1 7,5.5A1.5,1.5 0 0,1 5.5,7M21.41,11.58L12.41,2.58C12.05,2.22 11.55,2 11,2H4C2.89,2 2,2.89 2,4V11C2,11.55 2.22,12.05 2.59,12.41L11.58,21.41C11.95,21.77 12.45,22 13,22C13.55,22 14.05,21.77 14.41,21.41L21.41,14.41C21.78,14.05 22,13.55 22,13C22,12.44 21.77,11.94 21.41,11.58Z",
 };
 const icon = (name, size) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"${size ? ` style="width:${size}px;height:${size}px"` : ""}><path d="${MDI[name]}"></path></svg>`;
@@ -324,10 +313,7 @@ class SharedTodoCard extends HTMLElement {
   _dot(t) {
     return `<span class="dot" style="--c:${esc(this._tagColor(t))}"></span>`;
   }
-  // Items that still have labels in the pre-0.4.0 "#label" form.
-  _legacyItems() {
-    return this._items.filter((i) => !parseTags(i.description).length && legacySplit(i.description));
-  }
+
   // Reorder and add-to-top need todo/item/move, which only entities with MOVE_TODO_ITEM support.
   _canMove() {
     const features = this._hass?.states[this._config?.entity]?.attributes?.supported_features || 0;
@@ -454,7 +440,6 @@ class SharedTodoCard extends HTMLElement {
           <button class="tonal" id="reorder-done" hidden>Done</button>
           <div class="menu" id="menu" role="menu" hidden>
             <button role="menuitem" id="m-reorder">${icon("sort")}<span>Reorder items</span></button>
-            <button role="menuitem" id="m-convert" hidden></button>
           </div>
           <form class="add" id="add" hidden autocomplete="off" aria-label="Add item">
           <input id="add-input" type="text" enterkeyhint="done" aria-label="New item" placeholder="Item, e.g. milk" />
@@ -505,10 +490,6 @@ class SharedTodoCard extends HTMLElement {
     $("reorder-done").addEventListener("click", () => {
       this._reorder = false;
       this._renderAll();
-    });
-    $("m-convert").addEventListener("click", () => {
-      this._closeMenus();
-      this._convertLegacy();
     });
     $("m-clear").addEventListener("click", () => {
       const n = this._completedItems().length;
@@ -680,14 +661,9 @@ class SharedTodoCard extends HTMLElement {
   _renderMenus() {
     if (!this._built || !this._config) return;
     const $ = (id) => this.$(id);
-    // ⋮ holds Reorder (needs MOVE support) and, while old #labels exist, Convert.
-    const canMove = this._canMove();
-    const legacy = this._legacyItems().length;
+    // ⋮ holds Reorder, which needs MOVE support.
     const folded = this._collapsed && !this._reorder;
-    $("menu-btn").hidden = this._reorder || folded || (!canMove && !legacy);
-    $("m-reorder").hidden = !canMove;
-    $("m-convert").hidden = !legacy;
-    $("m-convert").innerHTML = `${icon("tag")}<span>Convert old #labels (${legacy} ${legacy === 1 ? "item" : "items"})</span>`;
+    $("menu-btn").hidden = this._reorder || folded || !this._canMove();
     if ($("menu-btn").hidden && this._menu === "main") this._menu = null;
     $("menu").hidden = this._menu !== "main";
     $("done-menu").hidden = this._menu !== "completed";
@@ -774,16 +750,6 @@ class SharedTodoCard extends HTMLElement {
   _renderPick() {
     if (!this._built || !this._adding) return;
     this.$("pick-chips").innerHTML = this._tagChipsHtml(this._allTags(), this._addTags, this.$("add-newtag-wrap").hidden);
-  }
-
-  // Rewrites "#label" first lines (before v0.4.0) to the 🏷️ form, for everyone.
-  async _convertLegacy() {
-    const items = this._legacyItems();
-    for (const item of items) {
-      const { tags, notes } = legacySplit(item.description);
-      await this._call("update_item", { item: item.uid, description: buildDescription(tags, notes) });
-    }
-    if (items.length) this._toast(`Labels converted on ${items.length} ${items.length === 1 ? "item" : "items"}`);
   }
 
   // ---------- Drag to reorder ----------
@@ -965,8 +931,7 @@ class SharedTodoCard extends HTMLElement {
     const item = this._items.find((i) => i.uid === uid);
     if (!item) return;
     this._editingUid = uid;
-    // An item with old "#labels" opens with them as labels, so saving converts it.
-    const parts = (!parseTags(item.description).length && legacySplit(item.description)) || splitDescription(item.description);
+    const parts = splitDescription(item.description);
     this._edTags = new Set(parts.tags.map((t) => this._canonTag(t)));
     const lists = (this._config.lists || []).filter((e) => e !== this._config.entity);
     const ed = this.$("editor");
