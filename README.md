@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.3.1**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too; v0.2.3 (iPhone edit dialog) is not yet checked on an iPhone.
+Status: **v0.3.1**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too, and the v0.2.3 edit dialog fixes have been checked on an iPhone.
 
 Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel), folding follows Option F1.
 
@@ -116,7 +116,7 @@ Card settings, set in YAML or a visual editor:
 - [ ] Edit: rename, labels (pick and new), due date set and cleared, notes, delete
 - [x] Edit an item whose due has a time: time survives a save and a date change
 - [ ] Edit dialog is full screen on the phone and centred on desktop
-- [ ] iPhone: edit dialog header below the status bar, no ring around ✕, due date field inside the screen
+- [x] iPhone: edit dialog header below the status bar, no ring around ✕, due date field inside the screen
 - [x] Folding: tap the title folds and unfolds; the count updates live; `start_collapsed` applies on every load; cards below move up in Sections (checked on a phone)
 - [ ] Move to another list
 - [ ] Completed section, its ⋮, and two-tap Clear completed
