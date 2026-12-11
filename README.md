@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.4.0**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too, and the v0.2.3 edit dialog fixes have been checked on an iPhone. v0.4.0 (🏷️ labels in colour) is not yet checked on a real HA.
+Status: **v0.4.0**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too, and the v0.2.3 edit dialog fixes have been checked on an iPhone. v0.4.0 runs on a real HA: old labels converted and colours show; the rest of its checks are open.
 
 Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel), folding follows Option F1, labels follow Option G1 (coloured pills).
 
@@ -114,8 +114,9 @@ Card settings, set in YAML or a visual editor:
 - [x] Add panel floats over the list (card keeps its size), also on a short list in a Sections view (checked on a phone)
 - [ ] Tap outside the add panel closes it without ticking anything
 - [ ] Add to top and add to bottom, with picked chips and a new label from "+ New"; `#` in the name stays text
-- [ ] Labels: colours on pills and chips, `label_colors`, other apps show `🏷️label`
-- [ ] Convert old #labels: entry shows, converts all items, then disappears
+- [x] Labels: colours on pills and chips (checked on a phone)
+- [ ] Labels: `label_colors` in YAML; other apps show `🏷️label`
+- [x] Convert old #labels: converts the items (checked on real HA)
 - [x] Keyboard stays open while typing and tapping chips (one phone so far; other platform not yet)
 - [x] Panel closes after adding (Add to top, Add to bottom, Enter)
 - [x] Type, hide the keyboard, tap a label: keyboard stays hidden (checked on a phone)
