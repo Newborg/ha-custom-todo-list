@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.3.0**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.2.3 (iPhone edit dialog) and v0.3.0 (folding) are not yet checked on a real HA.
+Status: **v0.3.1**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.2.3 (iPhone edit dialog) and v0.3.0 (folding) are not yet checked on a real HA.
 
 Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel), folding follows Option F1.
 
@@ -92,6 +92,7 @@ Card settings, set in YAML or a visual editor:
 
 ## Changelog
 
+- 0.3.1: more space between the title and the label chips.
 - 0.3.0: optional folding: `collapsible` and `start_collapsed`; folded shows the title and the number of items to do.
 - 0.2.3: edit dialog on iPhone: header clears the status bar, no focus ring on ✕, due date field fits the screen.
 - 0.2.2: add panel closes after adding one item; hiding the keyboard releases the field, so tapping a label no longer reopens the keyboard.

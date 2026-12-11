@@ -1,6 +1,6 @@
 /*
  * Shared To-do Card for Home Assistant
- * v0.3.0 - built on the native Local To-do integration (todo.* entities).
+ * v0.3.1 - built on the native Local To-do integration (todo.* entities).
  *
  * Layout follows design "Option D", with adding as "Option E1":
  *  - Header: title, + (add) and ⋮ (Reorder items). The add panel only opens on +.
@@ -22,7 +22,7 @@
  *      update_item accepts due_date: null and description: null to clear them
  */
 
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.3.1";
 const FEATURE_MOVE = 8; // TodoListEntityFeature.MOVE_TODO_ITEM
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/gu;
 const TAG_AT_CARET_RE = /(^|\s)#([\p{L}\p{N}_-]*)$/u;
@@ -1093,7 +1093,7 @@ class SharedTodoCard extends HTMLElement {
       .count { font-size: var(--stc-fs-s); color: var(--stc-text2); }
 
       /* Chips (HA shape: 8 px corners) */
-      .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 4px; }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px 4px; }
       .chip { height: 32px; padding: 0 12px; border-radius: var(--stc-radius-md); border: 1px solid var(--stc-divider);
         display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
       .chip.on { background: var(--stc-tint); color: var(--stc-primary); border-color: transparent; padding-left: 8px; }
