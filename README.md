@@ -120,8 +120,8 @@ Card settings, set in YAML or a visual editor:
 - [x] Keyboard stays open while typing and tapping chips (one phone so far; other platform not yet)
 - [x] Panel closes after adding (Add to top, Add to bottom, Enter)
 - [x] v0.4.2, Companion app 2026.12.3: keyboard stays open after + (checked on a phone)
-- [ ] v0.4.2: keyboard stays open after "+ New"
-- [ ] v0.4.2: type, hide the keyboard, tap a label: keyboard stays hidden (worked on a phone in v0.2.2, check reworked since)
+- [x] v0.4.2: keyboard stays open after "+ New" (checked on a phone)
+- [x] v0.4.2: type, hide the keyboard, tap a label: keyboard stays hidden (checked on a phone)
 - [ ] A second HA user sees changes live
 - [x] Reorder: drag on the phone
 - [ ] Reorder at the list edges and while filtered; normal scrolling still works
