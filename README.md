@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.4.2**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too, and the v0.2.3 edit dialog fixes have been checked on an iPhone. v0.4.1 runs on a real HA (see checklist); the v0.4.2 keyboard fix is not yet checked on a phone.
+Status: **v0.4.2**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too, and the v0.2.3 edit dialog fixes have been checked on an iPhone. v0.4.x runs on a real HA (see checklist), and the v0.4.2 keyboard fix works on a phone with Companion app 2026.12.3.
 
 Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel), folding follows Option F1, labels follow Option G1 (coloured pills).
 
@@ -119,7 +119,8 @@ Card settings, set in YAML or a visual editor:
 - [ ] Labels: `label_colors` in YAML; other apps show `🏷️label`
 - [x] Keyboard stays open while typing and tapping chips (one phone so far; other platform not yet)
 - [x] Panel closes after adding (Add to top, Add to bottom, Enter)
-- [ ] v0.4.2, Companion app 2026.12.3: keyboard stays open after + and after "+ New"
+- [x] v0.4.2, Companion app 2026.12.3: keyboard stays open after + (checked on a phone)
+- [ ] v0.4.2: keyboard stays open after "+ New"
 - [ ] v0.4.2: type, hide the keyboard, tap a label: keyboard stays hidden (worked on a phone in v0.2.2, check reworked since)
 - [ ] A second HA user sees changes live
 - [x] Reorder: drag on the phone
