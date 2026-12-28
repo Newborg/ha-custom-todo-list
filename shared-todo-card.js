@@ -1,6 +1,6 @@
 /*
  * Shared To-do Card for Home Assistant
- * v0.4.1 - built on the native Local To-do integration (todo.* entities).
+ * v0.4.2 - built on the native Local To-do integration (todo.* entities).
  *
  * Layout follows design "Option D", with adding as "Option E1":
  *  - Header: title, + (add) and ⋮ (Reorder items). The add panel only opens on +.
@@ -25,7 +25,7 @@
  *      update_item accepts due_date: null and description: null to clear them
  */
 
-const CARD_VERSION = "0.4.1";
+const CARD_VERSION = "0.4.2";
 const FEATURE_MOVE = 8; // TodoListEntityFeature.MOVE_TODO_ITEM
 // Labels start with the label emoji. Some apps drop the invisible variation selector (FE0F),
 // so it is optional when reading.
@@ -151,8 +151,9 @@ class SharedTodoCard extends HTMLElement {
     this._error = null;
     this._lastCanMove = null;
     this._onDocClick = (ev) => this._closeMenusOnOutsideClick(ev);
-    this._onViewport = () => this._checkKeyboardHidden();
-    this._vvMin = null;
+    this._onViewport = () => this._trackViewport();
+    this._vvMin = Infinity; // smallest and largest visible height while adding
+    this._vvMax = 0;
   }
 
   // ---------- Lovelace API ----------
@@ -198,22 +199,22 @@ class SharedTodoCard extends HTMLElement {
   }
 
   // On Android, hiding the keyboard (back gesture or hide button) leaves the field
-  // focused, so the next tap on a chip would show the keyboard again. While the field
-  // has focus, track the smallest visible height (keyboard open); if the visible area
-  // grows back clearly, the keyboard was hidden: let go of the focus.
-  _checkKeyboardHidden() {
-    const vv = window.visualViewport;
-    const input = this._built ? this.shadowRoot.activeElement : null;
-    if (!vv || !input || !["add-input", "add-newtag"].includes(input.id)) {
-      this._vvMin = null;
-      return;
-    }
-    if (this._vvMin === null || vv.height < this._vvMin) {
-      this._vvMin = vv.height;
-    } else if (vv.height - this._vvMin > 120) {
-      this._vvMin = null;
-      input.blur();
-    }
+  // focused, so the next tap on a chip would show the keyboard again. The visible height
+  // tells whether that happened, but it also jumps up and down while the keyboard opens
+  // (Companion app 2026.12.3 resizes its WebView). So a resize only records the height;
+  // focus is let go on the next tap on a chip or button, never while typing.
+  _trackViewport(reset = false) {
+    const h = window.visualViewport?.height;
+    if (!h) return;
+    this._vvMin = reset ? h : Math.min(this._vvMin, h);
+    this._vvMax = reset ? h : Math.max(this._vvMax, h);
+  }
+
+  // The keyboard was open and is now hidden: clearly taller than the smallest height, and
+  // back at about full height.
+  _keyboardHidden() {
+    const h = window.visualViewport?.height;
+    return !!h && h - this._vvMin > 120 && h >= this._vvMax - 60;
   }
 
   getCardSize() {
@@ -525,16 +526,15 @@ class SharedTodoCard extends HTMLElement {
         input.focus();
       }
     });
-    // Height before the keyboard opens; the resize that opens it then lowers _vvMin.
-    for (const field of [input, newTag]) {
-      field.addEventListener("focus", () => (this._vvMin = window.visualViewport?.height ?? null));
-    }
     // Tapping chips and the add buttons must not take focus from the field, or the
-    // phone keyboard closes and reopens while typing.
+    // phone keyboard closes and reopens while typing. If the user has hidden the keyboard,
+    // the field must lose focus instead, or the tap brings the keyboard back.
     for (const id of ["pick", "add-top", "add-bottom"]) {
       for (const type of ["pointerdown", "mousedown"]) {
         $(id).addEventListener(type, (ev) => {
-          if (ev.target.closest("button")) ev.preventDefault();
+          if (!ev.target.closest("button")) return;
+          ev.preventDefault();
+          if (this._keyboardHidden()) this.shadowRoot.activeElement?.blur();
         });
       }
     }
@@ -681,6 +681,7 @@ class SharedTodoCard extends HTMLElement {
     this._adding = true;
     this._menu = null;
     this._renderAll();
+    this._trackViewport(true); // height before the keyboard opens
     this.$("add-input").focus();
   }
 

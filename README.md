@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card for shared family to-do lists. It sits on top of the native **Local To-do** integration (`todo.*` entities), so the data stays in HA. Sharing works through HA users and the Companion app.
 
-Status: **v0.4.1**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too, and the v0.2.3 edit dialog fixes have been checked on an iPhone. v0.4.x runs on a real HA (see checklist).
+Status: **v0.4.2**. Tested in a browser against a mocked `hass` (`dev/demo.html`). v0.1.x ran on a real HA instance; v0.2.0 has (see checklist); v0.2.1 (floating add panel) and v0.2.2 have too. v0.3.0 folding and the v0.3.1 spacing have too, and the v0.2.3 edit dialog fixes have been checked on an iPhone. v0.4.1 runs on a real HA (see checklist); the v0.4.2 keyboard fix is not yet checked on a phone.
 
 Design: Option D on the design canvas ("Shared To-do Card – three design options"): option A's native look with + in the header, a label picker, and drag to reorder. Adding follows Option E1 (a floating panel), folding follows Option F1, labels follow Option G1 (coloured pills).
 
@@ -65,7 +65,7 @@ lists:                                 # optional, enables "Move to list"
 - **Header:** title, + and ⋮. The add panel is hidden until + is tapped, which saves the height of an always-visible field.
 - **Add panel:** floats over the list under the header, like the ⋮ menu, so the card never changes size. ✕, Escape or a tap outside closes it. A tap inside the card that closes the panel does nothing else, so it can't tick or open an item by accident.
 - **Adding:** a field, the list's labels as toggle chips, and Add to top / Add to bottom. Enter adds to the bottom. One item per opening: the panel closes (and the keyboard with it) once the item is added. While typing, tapping a chip or button does not take focus from the field, so the keyboard does not flicker.
-- **Hidden keyboard:** on Android, hiding the keyboard keeps the field focused, so the next tap on a chip would bring the keyboard back. The card watches the visible screen height while the field has focus; when it grows back by more than 120 px, the keyboard was hidden and the field lets go of focus. Tapping the field or "+ New" opens the keyboard again on purpose.
+- **Hidden keyboard:** on Android, hiding the keyboard keeps the field focused, so the next tap on a chip would bring the keyboard back. The card records the visible screen height while adding. On a tap on a chip or add button it checks whether the keyboard was hidden (more than 120 px above the smallest height, and back at about full height); only then does the field let go of focus. A resize alone never takes focus: the height can jump while the keyboard opens (Companion app 2026.12.3 resizes its WebView, home-assistant/android#7917). Tapping the field or "+ New" opens the keyboard again on purpose.
 - **Labels:** stored on the first line of the description, each starting with the 🏷️ emoji (`🏷️groceries 🏷️weekend jobs`), with notes on the next lines. The card never shows the emoji, and `#` is plain text everywhere (item names and notes). Reading accepts the emoji with or without its invisible variation selector, since some apps drop it. A label may contain spaces and keeps the case it was typed in; labels match regardless of case, and the first spelling seen is shown. Outside this card (the native card, Companion widget) the first line shows as `🏷️groceries`.
 - **New labels:** only through "+ New" (in the add panel and the Edit dialog). It turns into a small field; Enter or ✓ adds the label, picked. Enter there never adds the item. A name typed but not confirmed still counts when the item is added or saved.
 - **Label colours:** pills under items and a dot on chips, in HA's named colours (`--red-color` etc., so themes can change them). Each label gets one of 12 colours picked from its name, the same for every user; two labels can share a colour. `label_colors` in the YAML sets them by HA colour name or hex.
@@ -96,6 +96,7 @@ Card settings, set in YAML or a visual editor:
 
 ## Changelog
 
+- 0.4.2: fixes the keyboard closing right after + (seen with Companion app 2026.12.3 on Android): a change in screen height no longer takes focus from the field.
 - 0.4.1: removes Convert old #labels; `#labels` from before 0.4.0 now show as plain notes.
 - 0.4.0: labels stored with 🏷️ instead of #, shown as coloured pills; "+ New" field for new labels; `label_colors`; Convert old #labels in ⋮; `#` is plain text; typed #labels and # suggestions removed. Also fixes the folded count badge colour.
 - 0.3.1: more space between the title and the label chips.
@@ -118,7 +119,8 @@ Card settings, set in YAML or a visual editor:
 - [ ] Labels: `label_colors` in YAML; other apps show `🏷️label`
 - [x] Keyboard stays open while typing and tapping chips (one phone so far; other platform not yet)
 - [x] Panel closes after adding (Add to top, Add to bottom, Enter)
-- [x] Type, hide the keyboard, tap a label: keyboard stays hidden (checked on a phone)
+- [ ] v0.4.2, Companion app 2026.12.3: keyboard stays open after + and after "+ New"
+- [ ] v0.4.2: type, hide the keyboard, tap a label: keyboard stays hidden (worked on a phone in v0.2.2, check reworked since)
 - [ ] A second HA user sees changes live
 - [x] Reorder: drag on the phone
 - [ ] Reorder at the list edges and while filtered; normal scrolling still works
